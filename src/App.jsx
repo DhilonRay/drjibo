@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import Header from './components/Header.jsx';
 import Footer from './components/Footer.jsx';
 import BookingDialog from './components/BookingDialog.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 import HomePage from './pages/HomePage.jsx';
 
 const DoctorsPage = lazy(() => import('./pages/DoctorsPage.jsx'));
@@ -88,14 +89,43 @@ function readInitialPage() {
   return 'home';
 }
 
+function readLocal(key, fallback) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export default function App() {
   const [page, setPage] = useState(readInitialPage);
   const [user, setUser] = useState(null);
-  const [siteContent, setSiteContent] = useState(DEFAULT_SITE_CONTENT);
-  const [doctors, setDoctors] = useState(DOCTORS);
-  const [appointments, setAppointments] = useState([]);
-  const [childrenProfiles, setChildrenProfiles] = useState([]);
+  const [siteContent, setSiteContent] = useState(() =>
+    !isFirebaseConfigured ? readLocal('drjibo_cms', DEFAULT_SITE_CONTENT) : DEFAULT_SITE_CONTENT
+  );
+  const [doctors, setDoctors] = useState(() =>
+    !isFirebaseConfigured ? readLocal('drjibo_doctors', DOCTORS) : DOCTORS
+  );
+  const [appointments, setAppointments] = useState(() =>
+    !isFirebaseConfigured ? readLocal('drjibo_appointments', []) : []
+  );
+  const [childrenProfiles, setChildrenProfiles] = useState(() =>
+    !isFirebaseConfigured ? readLocal('drjibo_children', []) : []
+  );
   const [aiHistory, setAiHistory] = useState([]);
+
+  useEffect(() => {
+    if (isFirebaseConfigured) return;
+    try {
+      window.localStorage.setItem('drjibo_cms', JSON.stringify(siteContent));
+      window.localStorage.setItem('drjibo_doctors', JSON.stringify(doctors));
+      window.localStorage.setItem('drjibo_appointments', JSON.stringify(appointments));
+      window.localStorage.setItem('drjibo_children', JSON.stringify(childrenProfiles));
+    } catch {
+      // ignore quota errors
+    }
+  }, [siteContent, doctors, appointments, childrenProfiles]);
 
   const [bookingDoctor, setBookingDoctor] = useState(null);
   const [bookingVisitType, setBookingVisitType] = useState('video');
@@ -293,6 +323,7 @@ export default function App() {
       />
 
       <main className="app-main">
+        <ErrorBoundary>
         <Suspense fallback={<div className="route-fallback">Loading Dr. Jibo…</div>}>
           {page === 'home' && (
             <HomePage
@@ -378,6 +409,7 @@ export default function App() {
             />
           )}
         </Suspense>
+        </ErrorBoundary>
       </main>
 
       {page !== 'login' && page !== 'doctor-signup' && (

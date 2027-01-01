@@ -1,2 +1,3 @@
--keep class com.google.androidbrowserhelper.** { *; }
--dontwarn com.google.androidbrowserhelper.**
+-keep class androidx.webkit.** { *; }
+-keep class com.drjibo.app.** { *; }
+-dontwarn androidx.webkit.**

@@ -75,16 +75,36 @@ export default function AssistantPage({
     onSaveMessage?.({ role: 'user', text, ageGroup, urgency: 'routine', suggestedDoctorIds: [] });
 
     try {
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, ageGroup }),
-      });
+      const isStandalone =
+        window.location.hostname === 'appassets.androidplatform.net' ||
+        window.location.protocol === 'file:';
+      const endpoints = isStandalone
+        ? ['https://drjibo.com/api/chat', 'https://drjibo.vercel.app/api/chat']
+        : ['/api/chat', 'https://drjibo.vercel.app/api/chat'];
 
-      let data;
-      if (res.ok) {
-        data = await res.json();
-      } else {
+      let data = null;
+      for (const endpoint of endpoints) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: text, ageGroup }),
+            signal: controller.signal,
+          });
+          if (res && res.ok) {
+            data = await res.json();
+            break;
+          }
+        } catch {
+          // Try next fail-safe endpoint or fall back offline
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      if (!data) {
         data = buildPediatricGuidance(text, ageGroup);
       }
 
