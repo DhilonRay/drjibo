@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import Header from './components/Header.jsx';
 import Footer from './components/Footer.jsx';
+import BottomNav from './components/BottomNav.jsx';
 import BookingDialog from './components/BookingDialog.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import HomePage from './pages/HomePage.jsx';
@@ -20,6 +21,7 @@ import {
   isSuperAdminUser,
   onAuthStateChanged,
   signInWithGoogle,
+  signInWithGoogleIdToken,
   logoutUser,
   syncUserAccount,
   subscribeSiteContent,
@@ -166,6 +168,25 @@ export default function App() {
     return () => {
       unsubCms();
       unsubDocs();
+    };
+  }, []);
+
+  // Handle Google Sign-In ID token returned from Chrome via drjibo://auth-callback
+  useEffect(() => {
+    window.__drjiboCompleteGoogleSignIn = async (idToken) => {
+      if (!idToken) return;
+      try {
+        const signedIn = await signInWithGoogleIdToken(idToken);
+        if (signedIn) {
+          await syncUserAccount(signedIn);
+          setPage('appointments');
+        }
+      } catch (err) {
+        console.error('App sign-in completion failed:', err);
+      }
+    };
+    return () => {
+      delete window.__drjiboCompleteGoogleSignIn;
     };
   }, []);
 
@@ -415,6 +436,8 @@ export default function App() {
       {page !== 'login' && page !== 'doctor-signup' && (
         <Footer onNavigate={navigate} siteContent={siteContent} />
       )}
+
+      <BottomNav currentPage={page} onNavigate={navigate} />
 
       <BookingDialog
         open={bookingOpen}

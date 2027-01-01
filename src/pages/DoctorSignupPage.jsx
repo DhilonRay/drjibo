@@ -68,8 +68,7 @@ export default function DoctorSignupPage({
   const handleGoogle = async () => {
     setErrorMsg('');
     if (isApkWebView) {
-      setShowOpenLink(true);
-      setErrorMsg('Google requires your system browser to verify your account. Tap below to open the Doctor Sign Up portal.');
+      window.location.href = 'https://drjibo.com/login?app_auth=1&ext=1';
       return;
     }
     setLoading(true);

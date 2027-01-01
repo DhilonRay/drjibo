@@ -1,25 +1,48 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, ExternalLink, Stethoscope, ArrowRight } from 'lucide-react';
-import { getStandaloneUrl, isEmbeddedFrame } from '../lib/firebase.js';
+import { getStandaloneUrl, isEmbeddedFrame, signInWithGoogle } from '../lib/firebase.js';
 
 export default function LoginPage({ user, siteContent, isFirebaseConfigured, onGoogleSignIn, onNavigate }) {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [statusMsg, setStatusMsg] = useState('');
   const [showOpenLink, setShowOpenLink] = useState(() => isEmbeddedFrame());
+
   const isApkWebView =
     typeof window !== 'undefined' && window.location.hostname === 'appassets.androidplatform.net';
+  const isAppAuthHandoff =
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('app_auth') === '1';
+
+  useEffect(() => {
+    if (user && isAppAuthHandoff) {
+      setStatusMsg('Signed in! Returning to the Dr. Jibo app…');
+    }
+  }, [user, isAppAuthHandoff]);
 
   const handleSignIn = async () => {
     setErrorMsg('');
+    setStatusMsg('');
+
+    // Inside standalone Android APK: launch Chrome directly for Google OAuth (no red error box!)
     if (isApkWebView) {
-      setShowOpenLink(true);
-      setErrorMsg(
-        'Google requires your system browser for sign-in. Tap below to open Dr. Jibo in Chrome—live doctors, logo, and AI Helper are already synced here.'
-      );
+      window.location.href = 'https://drjibo.com/login?app_auth=1&ext=1';
+      setStatusMsg('Opening Google Sign-In in your browser—you will return to the app automatically.');
       return;
     }
+
     setLoading(true);
     try {
+      if (isAppAuthHandoff) {
+        const res = await signInWithGoogle({ returnIdToken: true });
+        if (res?.idToken) {
+          setStatusMsg('Signed in! Returning to the Dr. Jibo app…');
+          window.location.href = `drjibo://auth-callback?id_token=${encodeURIComponent(res.idToken)}`;
+          return;
+        }
+        onNavigate('appointments');
+        return;
+      }
+
       await onGoogleSignIn('parent');
       onNavigate('appointments');
     } catch (err) {
@@ -50,6 +73,8 @@ export default function LoginPage({ user, siteContent, isFirebaseConfigured, onG
         <img
           src="/images/telehealth-login.jpg"
           alt="A smiling mother holding her toddler during a friendly online video consultation with a pediatrician on a tablet"
+          loading="lazy"
+          decoding="async"
         />
         <div className="login-visual-overlay">
           <h2>Calm, trusted pediatric care from your living room</h2>
@@ -86,11 +111,13 @@ export default function LoginPage({ user, siteContent, isFirebaseConfigured, onG
             <p style={{ color: 'var(--ink-secondary)', marginTop: '0.35rem', fontSize: '0.94rem' }}>
               {user
                 ? `Signed in as ${user.displayName || user.email}.`
-                : 'Sign in quickly with your Google account to manage appointments and child profiles.'}
+                : isAppAuthHandoff
+                  ? 'Tap below to sign in with Google and return directly to the Dr. Jibo app.'
+                  : 'Sign in quickly with your Google account to manage appointments and child profiles.'}
             </p>
           </div>
 
-          {user ? (
+          {user && !isAppAuthHandoff ? (
             <button type="button" className="btn btn-primary btn-lg" onClick={() => onNavigate('appointments')}>
               Go to My Visits
             </button>
@@ -111,6 +138,24 @@ export default function LoginPage({ user, siteContent, isFirebaseConfigured, onG
                 <span>{loading ? 'Signing in...' : 'Continue with Google'}</span>
               </button>
 
+              {statusMsg && (
+                <div className="notice-banner notice-info" role="status" style={{ fontSize: '0.86rem' }}>
+                  {statusMsg}
+                </div>
+              )}
+
+              {isApkWebView && (
+                <a
+                  href="https://drjibo.vercel.app/login?app_auth=1&ext=1"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-ghost btn-sm"
+                >
+                  <ExternalLink size={14} aria-hidden="true" />
+                  <span>Use backup sign-in (drjibo.vercel.app)</span>
+                </a>
+              )}
+
               {!isFirebaseConfigured && (
                 <div className="notice-banner notice-warn" style={{ fontSize: '0.84rem' }}>
                   Preview mode active: connect your Firebase environment settings to turn on live parent sign-in and
@@ -124,28 +169,16 @@ export default function LoginPage({ user, siteContent, isFirebaseConfigured, onG
                 </div>
               )}
 
-              {showOpenLink && isFirebaseConfigured && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  <a
-                    href={isApkWebView ? 'https://drjibo.com/login?ext=1' : getStandaloneUrl()}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn-secondary"
-                  >
-                    <ExternalLink size={16} aria-hidden="true" />
-                    <span>{isApkWebView ? 'Open drjibo.com to Sign In' : 'Open in Browser to Sign In'}</span>
-                  </a>
-                  {isApkWebView && (
-                    <a
-                      href="https://drjibo.vercel.app/login?ext=1"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-ghost btn-sm"
-                    >
-                      Backup link: drjibo.vercel.app
-                    </a>
-                  )}
-                </div>
+              {showOpenLink && !isApkWebView && isFirebaseConfigured && (
+                <a
+                  href={getStandaloneUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-secondary"
+                >
+                  <ExternalLink size={16} aria-hidden="true" />
+                  <span>Open in Browser to Sign In</span>
+                </a>
               )}
             </>
           )}

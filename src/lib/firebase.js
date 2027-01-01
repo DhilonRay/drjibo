@@ -111,7 +111,7 @@ export function isEmbeddedFrame() {
   }
 }
 
-export async function signInWithGoogle() {
+export async function signInWithGoogle({ returnIdToken = false } = {}) {
   if (!isFirebaseConfigured || !auth) {
     const err = new Error('FIREBASE_NOT_CONFIGURED');
     err.code = 'app/firebase-not-configured';
@@ -128,7 +128,23 @@ export async function signInWithGoogle() {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   const cred = await signInWithPopup(auth, provider);
+  if (returnIdToken) {
+    const oauthCred = GoogleAuthProvider.credentialFromResult(cred);
+    return { user: cred.user, idToken: oauthCred?.idToken || '' };
+  }
   return cred.user;
+}
+
+export async function signInWithGoogleIdToken(idToken) {
+  if (!isFirebaseConfigured || !auth) {
+    const err = new Error('FIREBASE_NOT_CONFIGURED');
+    err.code = 'app/firebase-not-configured';
+    throw err;
+  }
+  const { signInWithCredential } = await import('firebase/auth');
+  const credential = GoogleAuthProvider.credential(idToken);
+  const result = await signInWithCredential(auth, credential);
+  return result.user;
 }
 
 export async function logoutUser() {

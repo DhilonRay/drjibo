@@ -28,7 +28,13 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.WebViewAssetLoader;
+
+import org.json.JSONObject;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -37,14 +43,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Standalone, crash-proof Dr. Jibo Android shell.
+ * Standalone, crash-proof Dr. Jibo Android shell (v2.2.0).
  *
- * 1) Runs the FULL bundled Dr. Jibo app locally via WebViewAssetLoader
- *    (https://appassets.androidplatform.net/) so it works even offline or without the website.
- * 2) Keeps https://drjibo.vercel.app/ as an automatic fail-safe URL if the local bundle
- *    ever encounters an unexpected load or WebView renderer issue.
- * 3) Supports camera/mic for online video visits and file chooser for doctor/logo uploads.
- * 4) Tuned for smooth, low-RAM performance on budget Android devices (API 21+).
+ * - Properly applies Android 15 edge-to-edge WindowInsets so status/navigation bars never overlap UI.
+ * - Handles drjibo://auth-callback?id_token=... to complete Google Sign-In seamlessly inside the APK.
+ * - Runs the full bundled Dr. Jibo app locally via WebViewAssetLoader with automatic fail-safe to
+ *   https://drjibo.vercel.app/.
+ * - Supports camera/mic for online video visits and gallery picker for photo/logo uploads.
  */
 public class MainActivity extends Activity {
     private static final String APP_HOST = "appassets.androidplatform.net";
@@ -63,18 +68,38 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> filePathCallback;
     private PermissionRequest pendingWebPermission;
     private boolean usingFailsafe = false;
+    private String pendingIdToken = null;
+    private boolean pageReady = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            getWindow().setStatusBarColor(Color.parseColor("#0D7377"));
-            getWindow().setNavigationBarColor(Color.parseColor("#FAF9F6"));
+            getWindow().setStatusBarColor(Color.parseColor("#FAF9F6"));
+            getWindow().setNavigationBarColor(Color.parseColor("#FFFFFF"));
+        }
+
+        // Light status & nav bar dark icons for crisp readability against #FAF9F6 / #FFFFFF
+        try {
+            WindowInsetsControllerCompat controller =
+                    new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
+            controller.setAppearanceLightStatusBars(true);
+            controller.setAppearanceLightNavigationBars(true);
+        } catch (Throwable ignored) {
         }
 
         rootLayout = new FrameLayout(this);
         rootLayout.setBackgroundColor(Color.parseColor("#FAF9F6"));
+
+        // Crucial fix for Android 15 (targetSdk 35) edge-to-edge: pad below status bar & above nav bar
+        ViewCompat.setOnApplyWindowInsetsListener(rootLayout, (v, windowInsets) -> {
+            Insets insets = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+            );
+            v.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+            return WindowInsetsCompat.CONSUMED;
+        });
 
         assetLoader = buildAssetLoader();
         initWebView();
@@ -82,6 +107,9 @@ public class MainActivity extends Activity {
         initFallbackView();
 
         setContentView(rootLayout);
+        ViewCompat.requestApplyInsets(rootLayout);
+
+        extractAuthToken(getIntent());
 
         if (savedInstanceState != null) {
             try {
@@ -94,6 +122,40 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (extractAuthToken(intent)) {
+            deliverPendingAuthToken();
+        }
+    }
+
+    private boolean extractAuthToken(Intent intent) {
+        if (intent == null || intent.getData() == null) return false;
+        Uri data = intent.getData();
+        if ("drjibo".equalsIgnoreCase(data.getScheme())
+                && "auth-callback".equalsIgnoreCase(data.getHost())) {
+            String token = data.getQueryParameter("id_token");
+            if (token != null && !token.isEmpty()) {
+                pendingIdToken = token;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void deliverPendingAuthToken() {
+        if (pendingIdToken == null || webView == null || !pageReady) return;
+        final String token = pendingIdToken;
+        pendingIdToken = null;
+        final String js =
+                "if (window.__drjiboCompleteGoogleSignIn) { window.__drjiboCompleteGoogleSignIn("
+                        + JSONObject.quote(token)
+                        + "); }";
+        webView.post(() -> webView.evaluateJavascript(js, null));
+    }
+
     private WebViewAssetLoader buildAssetLoader() {
         return new WebViewAssetLoader.Builder()
                 .setDomain(APP_HOST)
@@ -103,13 +165,11 @@ public class MainActivity extends Activity {
                         if (clean.startsWith("/")) clean = clean.substring(1);
                         if (clean.isEmpty()) clean = "index.html";
 
-                        // Try exact bundled asset first
                         InputStream is = tryOpenAsset("www/" + clean);
                         if (is != null) {
                             return new WebResourceResponse(guessMimeType(clean), "UTF-8", is);
                         }
 
-                        // SPA fallback: route paths like /doctors, /assistant, /admin -> index.html
                         if (!clean.contains(".") || clean.endsWith(".html")) {
                             InputStream indexStream = tryOpenAsset("www/index.html");
                             if (indexStream != null) {
@@ -117,7 +177,6 @@ public class MainActivity extends Activity {
                             }
                         }
                     } catch (Throwable ignored) {
-                        // Fall through cleanly
                     }
                     return null;
                 })
@@ -157,6 +216,7 @@ public class MainActivity extends Activity {
             }
         }
 
+        pageReady = false;
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#FAF9F6"));
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
@@ -175,7 +235,7 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            s.setOffscreenPreRaster(false); // Saves RAM on low-end Android phones
+            s.setOffscreenPreRaster(false);
         }
 
         webView.setWebViewClient(new WebViewClient() {
@@ -200,12 +260,14 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                pageReady = true;
                 if (progressBar != null) progressBar.setVisibility(View.GONE);
                 if (fallbackView != null) fallbackView.setVisibility(View.GONE);
                 if (webView != null) webView.setVisibility(View.VISIBLE);
 
-                // Mark standalone app mode so Download App banners stay hidden inside the APK
                 view.evaluateJavascript("window.__DRJIBO_STANDALONE__ = true;", null);
+                // Delay slightly so React's useEffect listener is mounted
+                view.postDelayed(MainActivity.this::deliverPendingAuthToken, 450);
             }
 
             @Override
@@ -222,7 +284,6 @@ public class MainActivity extends Activity {
 
             @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-                // Recover gracefully from low-RAM Android WebView renderer kills instead of crashing
                 runOnUiThread(() -> {
                     initWebView();
                     if (!usingFailsafe) {
@@ -395,7 +456,17 @@ public class MainActivity extends Activity {
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
         String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
 
-        // Honor explicit external browser links (e.g. Google Sign-In in Chrome)
+        // Handle Google OAuth return deep link directly inside this activity
+        if ("drjibo".equals(scheme) && "auth-callback".equals(host)) {
+            String token = uri.getQueryParameter("id_token");
+            if (token != null && !token.isEmpty()) {
+                pendingIdToken = token;
+                deliverPendingAuthToken();
+            }
+            return true;
+        }
+
+        // Open explicit external browser links (e.g., Google Sign-In in Chrome)
         if ("1".equals(uri.getQueryParameter("ext"))) {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, uri));
@@ -404,7 +475,6 @@ public class MainActivity extends Activity {
             return true;
         }
 
-        // Keep internal standalone app, drjibo.com, and drjibo.vercel.app fail-safe inside app
         if ("https".equals(scheme)
                 && (APP_HOST.equals(host)
                 || "drjibo.com".equals(host)
@@ -413,7 +483,6 @@ public class MainActivity extends Activity {
             return false;
         }
 
-        // Open tel:, mailto:, sms:, or external links in Android's native app
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW, uri);
             startActivity(intent);
