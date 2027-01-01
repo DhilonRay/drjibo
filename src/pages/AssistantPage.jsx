@@ -79,7 +79,7 @@ export default function AssistantPage({
         window.location.hostname === 'appassets.androidplatform.net' ||
         window.location.protocol === 'file:';
       const endpoints = isStandalone
-        ? ['https://drjibo.com/api/chat', 'https://drjibo.vercel.app/api/chat']
+        ? ['https://drjibo.vercel.app/api/chat', 'https://drjibo.com/api/chat']
         : ['/api/chat', 'https://drjibo.vercel.app/api/chat'];
 
       let data = null;

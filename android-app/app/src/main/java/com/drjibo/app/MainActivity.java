@@ -27,6 +27,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -43,10 +44,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Standalone, crash-proof Dr. Jibo Android shell (v2.2.0).
+ * Standalone, crash-proof Dr. Jibo Android shell (v2.3.0).
  *
  * - Properly applies Android 15 edge-to-edge WindowInsets so status/navigation bars never overlap UI.
- * - Handles drjibo://auth-callback?id_token=... to complete Google Sign-In seamlessly inside the APK.
+ * - Handles drjibo://auth-callback?id_token=... (and Chrome intent:// return) with retry confirmation
+ *   to complete Google Sign-In seamlessly inside the APK.
  * - Runs the full bundled Dr. Jibo app locally via WebViewAssetLoader with automatic fail-safe to
  *   https://drjibo.vercel.app/.
  * - Supports camera/mic for online video visits and gallery picker for photo/logo uploads.
@@ -58,6 +60,7 @@ public class MainActivity extends Activity {
 
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_MEDIA_PERMS = 1002;
+    private static final int MAX_AUTH_DELIVERY_ATTEMPTS = 8;
 
     private FrameLayout rootLayout;
     private WebView webView;
@@ -70,6 +73,7 @@ public class MainActivity extends Activity {
     private boolean usingFailsafe = false;
     private String pendingIdToken = null;
     private boolean pageReady = false;
+    private int authDeliveryAttempts = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -123,10 +127,19 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (pendingIdToken != null && pageReady && webView != null) {
+            webView.postDelayed(this::deliverPendingAuthToken, 300);
+        }
+    }
+
+    @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
         if (extractAuthToken(intent)) {
+            authDeliveryAttempts = 0;
             deliverPendingAuthToken();
         }
     }
@@ -139,6 +152,8 @@ public class MainActivity extends Activity {
             String token = data.getQueryParameter("id_token");
             if (token != null && !token.isEmpty()) {
                 pendingIdToken = token;
+                authDeliveryAttempts = 0;
+                Toast.makeText(this, "Signing in to Dr. Jibo…", Toast.LENGTH_SHORT).show();
                 return true;
             }
         }
@@ -148,12 +163,26 @@ public class MainActivity extends Activity {
     private void deliverPendingAuthToken() {
         if (pendingIdToken == null || webView == null || !pageReady) return;
         final String token = pendingIdToken;
-        pendingIdToken = null;
         final String js =
-                "if (window.__drjiboCompleteGoogleSignIn) { window.__drjiboCompleteGoogleSignIn("
+                "(function(){ if (typeof window.__drjiboCompleteGoogleSignIn === 'function') { "
+                        + "return String(window.__drjiboCompleteGoogleSignIn("
                         + JSONObject.quote(token)
-                        + "); }";
-        webView.post(() -> webView.evaluateJavascript(js, null));
+                        + ")); } return 'pending'; })();";
+        webView.post(() -> {
+            if (webView == null || pendingIdToken == null) return;
+            webView.evaluateJavascript(js, value -> {
+                if ("\"ok\"".equals(value)) {
+                    pendingIdToken = null;
+                    authDeliveryAttempts = 0;
+                } else if (pendingIdToken != null && authDeliveryAttempts < MAX_AUTH_DELIVERY_ATTEMPTS) {
+                    authDeliveryAttempts++;
+                    long delayMs = Math.min(2000L, 400L * authDeliveryAttempts);
+                    if (webView != null) {
+                        webView.postDelayed(MainActivity.this::deliverPendingAuthToken, delayMs);
+                    }
+                }
+            });
+        });
     }
 
     private WebViewAssetLoader buildAssetLoader() {
@@ -469,8 +498,11 @@ public class MainActivity extends Activity {
         // Open explicit external browser links (e.g., Google Sign-In in Chrome)
         if ("1".equals(uri.getQueryParameter("ext"))) {
             try {
-                startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                Intent extIntent = new Intent(Intent.ACTION_VIEW, uri);
+                extIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(extIntent);
             } catch (Throwable ignored) {
+                Toast.makeText(this, "Please install or enable Chrome to sign in with Google.", Toast.LENGTH_LONG).show();
             }
             return true;
         }

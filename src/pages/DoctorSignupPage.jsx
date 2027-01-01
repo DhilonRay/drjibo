@@ -68,7 +68,7 @@ export default function DoctorSignupPage({
   const handleGoogle = async () => {
     setErrorMsg('');
     if (isApkWebView) {
-      window.location.href = 'https://drjibo.com/login?app_auth=1&ext=1';
+      window.location.href = 'https://drjibo.vercel.app/login?app_auth=1&ext=1';
       return;
     }
     setLoading(true);

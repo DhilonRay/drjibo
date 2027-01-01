@@ -136,6 +136,7 @@ export default function App() {
   const [callDoctor, setCallDoctor] = useState(DOCTORS[0]);
   const [activeAppointment, setActiveAppointment] = useState(null);
   const [pendingAiPrompt, setPendingAiPrompt] = useState('');
+  const [authNotice, setAuthNotice] = useState(null);
 
   const isSuperAdmin = isSuperAdminUser(user);
 
@@ -171,19 +172,37 @@ export default function App() {
     };
   }, []);
 
-  // Handle Google Sign-In ID token returned from Chrome via drjibo://auth-callback
+  // Handle Google Sign-In ID token returned from Chrome via intent:// / drjibo://auth-callback
   useEffect(() => {
-    window.__drjiboCompleteGoogleSignIn = async (idToken) => {
-      if (!idToken) return;
-      try {
-        const signedIn = await signInWithGoogleIdToken(idToken);
-        if (signedIn) {
-          await syncUserAccount(signedIn);
-          setPage('appointments');
+    window.__drjiboCompleteGoogleSignIn = (idToken) => {
+      if (!idToken) return 'empty';
+      setAuthNotice({ type: 'info', message: 'Finishing Google sign-in inside the app…' });
+      (async () => {
+        try {
+          const signedIn = await signInWithGoogleIdToken(idToken);
+          if (signedIn) {
+            await syncUserAccount(signedIn);
+            setAuthNotice({
+              type: 'success',
+              message: `Signed in as ${signedIn.displayName || signedIn.email}.`,
+            });
+            setPage('appointments');
+            window.setTimeout(() => setAuthNotice(null), 4500);
+          } else {
+            setAuthNotice({
+              type: 'error',
+              message: 'Could not complete sign-in. Please tap Continue with Google again.',
+            });
+          }
+        } catch (err) {
+          console.error('App sign-in completion failed:', err);
+          setAuthNotice({
+            type: 'error',
+            message: `Sign-in failed inside the app: ${err?.message || 'please try again.'}`,
+          });
         }
-      } catch (err) {
-        console.error('App sign-in completion failed:', err);
-      }
+      })();
+      return 'ok';
     };
     return () => {
       delete window.__drjiboCompleteGoogleSignIn;
@@ -344,6 +363,31 @@ export default function App() {
       />
 
       <main className="app-main">
+        {authNotice && (
+          <div className="container" style={{ paddingTop: '0.75rem' }}>
+            <div
+              className={`notice-banner ${
+                authNotice.type === 'error'
+                  ? 'notice-urgent'
+                  : authNotice.type === 'success'
+                    ? 'notice-success'
+                    : 'notice-info'
+              }`}
+              role={authNotice.type === 'error' ? 'alert' : 'status'}
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', fontSize: '0.88rem' }}
+            >
+              <span>{authNotice.message}</span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setAuthNotice(null)}
+                aria-label="Dismiss notification"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
         <ErrorBoundary>
         <Suspense fallback={<div className="route-fallback">Loading Dr. Jibo…</div>}>
           {page === 'home' && (

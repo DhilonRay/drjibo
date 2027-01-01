@@ -1,11 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, ExternalLink, Stethoscope, ArrowRight } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Stethoscope, ArrowRight, Smartphone } from 'lucide-react';
 import { getStandaloneUrl, isEmbeddedFrame, signInWithGoogle } from '../lib/firebase.js';
+
+function buildAppReturnUrl(idToken) {
+  return `intent://auth-callback?id_token=${encodeURIComponent(idToken)}#Intent;scheme=drjibo;package=com.drjibo.app;end`;
+}
 
 export default function LoginPage({ user, siteContent, isFirebaseConfigured, onGoogleSignIn, onNavigate }) {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [appAuthToken, setAppAuthToken] = useState('');
   const [showOpenLink, setShowOpenLink] = useState(() => isEmbeddedFrame());
 
   const isApkWebView =
@@ -14,19 +19,19 @@ export default function LoginPage({ user, siteContent, isFirebaseConfigured, onG
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('app_auth') === '1';
 
   useEffect(() => {
-    if (user && isAppAuthHandoff) {
-      setStatusMsg('Signed in! Returning to the Dr. Jibo app…');
+    if (user && isAppAuthHandoff && !appAuthToken) {
+      setStatusMsg('Tap "Continue with Google" below once to link this account back to the Dr. Jibo app.');
     }
-  }, [user, isAppAuthHandoff]);
+  }, [user, isAppAuthHandoff, appAuthToken]);
 
   const handleSignIn = async () => {
     setErrorMsg('');
     setStatusMsg('');
 
-    // Inside standalone Android APK: launch Chrome directly for Google OAuth (no red error box!)
+    // Inside standalone Android APK: always open reliable drjibo.vercel.app in Chrome
     if (isApkWebView) {
-      window.location.href = 'https://drjibo.com/login?app_auth=1&ext=1';
-      setStatusMsg('Opening Google Sign-In in your browser—you will return to the app automatically.');
+      setStatusMsg('Opening Google Sign-In via drjibo.vercel.app…');
+      window.location.href = 'https://drjibo.vercel.app/login?app_auth=1&ext=1';
       return;
     }
 
@@ -35,11 +40,15 @@ export default function LoginPage({ user, siteContent, isFirebaseConfigured, onG
       if (isAppAuthHandoff) {
         const res = await signInWithGoogle({ returnIdToken: true });
         if (res?.idToken) {
-          setStatusMsg('Signed in! Returning to the Dr. Jibo app…');
-          window.location.href = `drjibo://auth-callback?id_token=${encodeURIComponent(res.idToken)}`;
+          setAppAuthToken(res.idToken);
+          setStatusMsg('Signed in! Tap "Return to Dr. Jibo App" below if it doesn’t open automatically.');
+          // Auto-attempt Chrome intent return (button below guarantees fresh user gesture)
+          setTimeout(() => {
+            window.location.href = buildAppReturnUrl(res.idToken);
+          }, 150);
           return;
         }
-        onNavigate('appointments');
+        setErrorMsg('Could not get Google sign-in token. Please tap Continue with Google again.');
         return;
       }
 
@@ -107,17 +116,34 @@ export default function LoginPage({ user, siteContent, isFirebaseConfigured, onG
           </div>
 
           <div>
-            <h1>{user ? 'You’re signed in' : 'Parent sign in / sign up'}</h1>
+            <h1>{user && !isAppAuthHandoff ? 'You’re signed in' : 'Parent sign in / sign up'}</h1>
             <p style={{ color: 'var(--ink-secondary)', marginTop: '0.35rem', fontSize: '0.94rem' }}>
-              {user
+              {user && !isAppAuthHandoff
                 ? `Signed in as ${user.displayName || user.email}.`
                 : isAppAuthHandoff
-                  ? 'Tap below to sign in with Google and return directly to the Dr. Jibo app.'
+                  ? 'Confirm your Google account below to sign right into the Dr. Jibo Android app.'
                   : 'Sign in quickly with your Google account to manage appointments and child profiles.'}
             </p>
           </div>
 
-          {user && !isAppAuthHandoff ? (
+          {appAuthToken ? (
+            <div className="form-stack">
+              <div className="notice-banner notice-success" role="status">
+                <CheckCircle2 size={18} style={{ flexShrink: 0 }} aria-hidden="true" />
+                <span>Google account verified! Tap below to open the app signed in.</span>
+              </div>
+              <a href={buildAppReturnUrl(appAuthToken)} className="btn btn-primary btn-lg">
+                <Smartphone size={18} aria-hidden="true" />
+                <span>Return to Dr. Jibo App</span>
+              </a>
+              <a
+                href={`drjibo://auth-callback?id_token=${encodeURIComponent(appAuthToken)}`}
+                className="btn btn-ghost btn-sm"
+              >
+                Alternate link (if app didn’t open)
+              </a>
+            </div>
+          ) : user && !isAppAuthHandoff ? (
             <button type="button" className="btn btn-primary btn-lg" onClick={() => onNavigate('appointments')}>
               Go to My Visits
             </button>
@@ -142,18 +168,6 @@ export default function LoginPage({ user, siteContent, isFirebaseConfigured, onG
                 <div className="notice-banner notice-info" role="status" style={{ fontSize: '0.86rem' }}>
                   {statusMsg}
                 </div>
-              )}
-
-              {isApkWebView && (
-                <a
-                  href="https://drjibo.vercel.app/login?app_auth=1&ext=1"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-ghost btn-sm"
-                >
-                  <ExternalLink size={14} aria-hidden="true" />
-                  <span>Use backup sign-in (drjibo.vercel.app)</span>
-                </a>
               )}
 
               {!isFirebaseConfigured && (
