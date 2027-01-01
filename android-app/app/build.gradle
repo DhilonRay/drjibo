@@ -16,12 +16,16 @@ android {
 
     signingConfigs {
         release {
-            def ksFile = file(System.getProperty("user.home") + "/.android/drjibo-release.jks")
-            if (ksFile.exists()) {
+            def ksPath = System.getenv("DRJIBO_KEYSTORE_PATH") ?: (System.getProperty("user.home") + "/.android/drjibo-release.jks")
+            def ksFile = file(ksPath)
+            def ksStorePassword = System.getenv("DRJIBO_STORE_PASSWORD")
+            def ksKeyPassword = System.getenv("DRJIBO_KEY_PASSWORD")
+            def ksAlias = System.getenv("DRJIBO_KEY_ALIAS") ?: "drjibo"
+            if (ksFile.exists() && ksStorePassword && ksKeyPassword) {
                 storeFile ksFile
-                storePassword "drjibo2027"
-                keyAlias "drjibo"
-                keyPassword "drjibo2027"
+                storePassword ksStorePassword
+                keyAlias ksAlias
+                keyPassword ksKeyPassword
             }
         }
     }
