@@ -1,0 +1,16 @@
+{
+  "name": "Dr. Jibo — Kids' Doctors & Pediatric Care",
+  "short_name": "Dr. Jibo",
+  "description": "Book trusted pediatricians, join online video consultations, and get gentle AI-guided child health answers on Dr. Jibo.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF9F6",
+  "theme_color": "#0D7377",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

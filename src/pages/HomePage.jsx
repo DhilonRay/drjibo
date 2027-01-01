@@ -1,16 +1,32 @@
 import React, { useState } from 'react';
 import { ArrowRight, Search, Sparkles, Video, ShieldCheck, CalendarCheck } from 'lucide-react';
-import { DOCTORS, QUICK_SYMPTOMS, SPECIALTIES } from '../data/doctors.js';
+import { QUICK_SYMPTOMS, SPECIALTIES } from '../data/doctors.js';
+import { DEFAULT_SITE_CONTENT } from '../data/siteContent.js';
 import DoctorCard from '../components/DoctorCard.jsx';
 
-export default function HomePage({ onNavigate, onBook, onVideoCall, onAskAiPrompt }) {
+export default function HomePage({
+  siteContent,
+  doctors = [],
+  onNavigate,
+  onBook,
+  onVideoCall,
+  onAskAiPrompt,
+}) {
   const [heroQuery, setHeroQuery] = useState('');
   const [activeSpecialty, setActiveSpecialty] = useState('all');
 
+  const content = {
+    ...DEFAULT_SITE_CONTENT,
+    ...(siteContent || {}),
+    stats: siteContent?.stats?.length ? siteContent.stats : DEFAULT_SITE_CONTENT.stats,
+    steps: siteContent?.steps?.length ? siteContent.steps : DEFAULT_SITE_CONTENT.steps,
+    customSections: Array.isArray(siteContent?.customSections) ? siteContent.customSections : [],
+  };
+
   const filteredDoctors =
     activeSpecialty === 'all'
-      ? DOCTORS
-      : DOCTORS.filter(
+      ? doctors
+      : doctors.filter(
           (d) => d.specialtyId === activeSpecialty || d.secondarySpecialties?.includes(activeSpecialty)
         );
 
@@ -24,26 +40,25 @@ export default function HomePage({ onNavigate, onBook, onVideoCall, onAskAiPromp
     onAskAiPrompt(q);
   };
 
+  const featuredDoc = doctors[1] || doctors[0];
+
   return (
     <>
       <section className="hero">
         <div className="container hero-grid">
           <div>
-            <div className="hero-eyebrow">Pediatric Telehealth for Modern Families</div>
-            <h1>Trusted kids’ doctors, right when your child needs care</h1>
-            <p className="hero-subtitle">
-              Book verified pediatricians, connect over calm HD video calls from home, and ask our Jibo AI Helper
-              about everyday fevers, coughs, rashes, or vaccines anytime.
-            </p>
+            <div className="hero-eyebrow">{content.heroEyebrow}</div>
+            <h1>{content.heroTitle}</h1>
+            <p className="hero-subtitle">{content.heroSubtitle}</p>
 
             <div className="hero-cta-row">
               <button type="button" className="btn btn-primary btn-lg" onClick={() => onNavigate('doctors')}>
                 <CalendarCheck size={18} aria-hidden="true" />
-                <span>Book a Doctor</span>
+                <span>{content.primaryCtaLabel}</span>
               </button>
               <button type="button" className="btn btn-secondary btn-lg" onClick={() => onNavigate('assistant')}>
                 <Sparkles size={18} aria-hidden="true" />
-                <span>Ask AI Helper</span>
+                <span>{content.secondaryCtaLabel}</span>
               </button>
             </div>
 
@@ -68,18 +83,12 @@ export default function HomePage({ onNavigate, onBook, onVideoCall, onAskAiPromp
             </search>
 
             <div className="hero-stats">
-              <div className="hero-stat">
-                <strong>5+</strong>
-                <span>Pediatric specialties</span>
-              </div>
-              <div className="hero-stat">
-                <strong>15 min</strong>
-                <span>Avg. video wait</span>
-              </div>
-              <div className="hero-stat">
-                <strong>4.9 / 5</strong>
-                <span>Parent rating</span>
-              </div>
+              {content.stats.map((st, idx) => (
+                <div key={idx} className="hero-stat">
+                  <strong>{st.value}</strong>
+                  <span>{st.label}</span>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -87,15 +96,15 @@ export default function HomePage({ onNavigate, onBook, onVideoCall, onAskAiPromp
             <div className="hero-photo-frame">
               <img
                 src="/images/hero-pediatric.jpg"
-                alt="A smiling pediatrician listening to a happy young child sitting with their mother in a bright clinic"
+                alt="Dr. Jibo pediatrician listening to a happy young child sitting with their mother in a bright clinic"
               />
             </div>
 
             <div className="hero-float-note">
               <div className="hero-float-avatars" aria-hidden="true">
-                <img src="/images/doc-anika.jpg" alt="" />
-                <img src="/images/doc-rafiq.jpg" alt="" />
-                <img src="/images/doc-nusrat.jpg" alt="" />
+                {doctors.slice(0, 3).map((d) => (
+                  <img key={d.id} src={d.photo} alt="" />
+                ))}
               </div>
               <div>
                 <strong>Pediatricians online</strong>
@@ -106,42 +115,48 @@ export default function HomePage({ onNavigate, onBook, onVideoCall, onAskAiPromp
         </div>
       </section>
 
+      {content.customSections.length > 0 && (
+        <section className="section" style={{ paddingBlock: '2.25rem' }}>
+          <div className="container">
+            <div className="steps-grid">
+              {content.customSections.map((sec, idx) => (
+                <article key={sec.id || idx} className="step-card">
+                  <h3>{sec.title}</h3>
+                  <p style={{ marginBottom: sec.ctaLabel ? '1rem' : 0 }}>{sec.body}</p>
+                  {sec.ctaLabel && (
+                    <button
+                      type="button"
+                      className="btn btn-soft btn-sm"
+                      onClick={() => onNavigate(sec.ctaTarget || 'doctors')}
+                    >
+                      {sec.ctaLabel}
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </button>
+                  )}
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       <section className="section section-tint">
         <div className="container">
           <div className="section-head">
             <div>
-              <h2>Care designed around worried parents</h2>
-              <p>From first check at home to a live video consultation in minutes—no crowded waiting rooms.</p>
+              <h2>{content.stepsTitle}</h2>
+              <p>{content.stepsSubtitle}</p>
             </div>
           </div>
 
           <div className="steps-grid">
-            <article className="step-card">
-              <div className="step-number">01</div>
-              <h3>Check symptoms with AI</h3>
-              <p>
-                Describe your child’s age and symptoms to Jibo AI Helper for gentle everyday guidance, emergency
-                red-flag checks, and a matched specialist recommendation.
-              </p>
-            </article>
-
-            <article className="step-card">
-              <div className="step-number">02</div>
-              <h3>Book a time that fits</h3>
-              <p>
-                Pick a pediatric specialist, choose an online video visit or in-clinic slot, and save your child’s
-                age and allergies in one place.
-              </p>
-            </article>
-
-            <article className="step-card">
-              <div className="step-number">03</div>
-              <h3>Connect by live video</h3>
-              <p>
-                Join your secure video room straight from your phone or laptop. Share vitals or photos and keep your
-                doctor’s follow-up summary.
-              </p>
-            </article>
+            {content.steps.map((step, idx) => (
+              <article key={idx} className="step-card">
+                <div className="step-number">{step.num || `0${idx + 1}`}</div>
+                <h3>{step.title}</h3>
+                <p>{step.description}</p>
+              </article>
+            ))}
           </div>
         </div>
       </section>
@@ -212,26 +227,28 @@ export default function HomePage({ onNavigate, onBook, onVideoCall, onAskAiPromp
                 Try saline nasal drops and extra warm fluids before bed. For kids over 1 year old, half a teaspoon of
                 honey can soothe dryness. Watch for fast breathing or wheezing.
               </div>
-              <div className="ai-preview-doc">
-                <div className="ai-preview-doc-info">
-                  <img src="/images/doc-rafiq.jpg" alt="Dr. Rafiqul Islam" />
-                  <div>
-                    <strong style={{ display: 'block', fontSize: '0.88rem', color: '#fff' }}>
-                      Dr. Rafiqul Islam
-                    </strong>
-                    <span style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.72)' }}>
-                      Breathing & Asthma · Today, 5:15 PM
-                    </span>
+              {featuredDoc && (
+                <div className="ai-preview-doc">
+                  <div className="ai-preview-doc-info">
+                    <img src={featuredDoc.photo} alt={featuredDoc.name} />
+                    <div>
+                      <strong style={{ display: 'block', fontSize: '0.88rem', color: '#fff' }}>
+                        {featuredDoc.name}
+                      </strong>
+                      <span style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.72)' }}>
+                        {featuredDoc.specialty} · {featuredDoc.nextSlot}
+                      </span>
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    className="btn btn-coral btn-sm"
+                    onClick={() => onBook(featuredDoc)}
+                  >
+                    Book
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-coral btn-sm"
-                  onClick={() => onBook(DOCTORS[1])}
-                >
-                  Book
-                </button>
-              </div>
+              )}
             </div>
           </div>
         </div>

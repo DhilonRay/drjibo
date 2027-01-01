@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import { Menu, Stethoscope, Video, Sparkles, CalendarCheck, LogIn, LogOut } from 'lucide-react';
+import { Menu, Stethoscope, Video, Sparkles, CalendarCheck, LogIn, LogOut, ShieldCheck } from 'lucide-react';
 
-const NAV_ITEMS = [
+const BASE_NAV_ITEMS = [
   { id: 'home', label: 'Home' },
   { id: 'doctors', label: 'Doctors' },
   { id: 'assistant', label: 'AI Helper' },
@@ -9,10 +9,14 @@ const NAV_ITEMS = [
   { id: 'appointments', label: 'My Visits' },
 ];
 
-export default function Header({ currentPage, onNavigate, user, onSignOut }) {
+export default function Header({ currentPage, onNavigate, user, isSuperAdmin, onSignOut }) {
   const headerRef = useRef(null);
   const innerRef = useRef(null);
   const menuRef = useRef(null);
+
+  const navItems = isSuperAdmin
+    ? [...BASE_NAV_ITEMS, { id: 'admin', label: 'Admin' }]
+    : BASE_NAV_ITEMS;
 
   useEffect(() => {
     const header = headerRef.current;
@@ -62,7 +66,7 @@ export default function Header({ currentPage, onNavigate, user, onSignOut }) {
     document.fonts?.ready?.then(measure);
 
     return () => ro.disconnect();
-  }, [user]);
+  }, [user, isSuperAdmin]);
 
   const handleNavClick = (pageId) => {
     onNavigate(pageId);
@@ -84,6 +88,8 @@ export default function Header({ currentPage, onNavigate, user, onSignOut }) {
         return <Video size={15} aria-hidden="true" />;
       case 'appointments':
         return <CalendarCheck size={15} aria-hidden="true" />;
+      case 'admin':
+        return <ShieldCheck size={15} aria-hidden="true" />;
       default:
         return null;
     }
@@ -94,7 +100,7 @@ export default function Header({ currentPage, onNavigate, user, onSignOut }) {
       <div ref={innerRef} className="container header-inner">
         <a
           className="brand-link"
-          href="#home"
+          href="/"
           onClick={(e) => {
             e.preventDefault();
             handleNavClick('home');
@@ -122,7 +128,7 @@ export default function Header({ currentPage, onNavigate, user, onSignOut }) {
           </button>
 
           <ul id="site-menu" ref={menuRef} className="site-menu" popover="auto">
-            {NAV_ITEMS.map((item) => (
+            {navItems.map((item) => (
               <li key={item.id}>
                 <button
                   type="button"

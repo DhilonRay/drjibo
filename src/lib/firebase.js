@@ -11,6 +11,8 @@ import {
   collection,
   doc,
   addDoc,
+  setDoc,
+  getDoc,
   updateDoc,
   deleteDoc,
   getDocs,
@@ -29,6 +31,13 @@ const envConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
   firestoreDatabaseId: import.meta.env.VITE_FIREBASE_DATABASE_ID || '(default)',
 };
+
+export const SUPER_ADMIN_EMAILS = ['roydhilon@gmail.com'];
+
+export function isSuperAdminUser(user) {
+  if (!user || !user.email) return false;
+  return Boolean(user.emailVerified && SUPER_ADMIN_EMAILS.includes(user.email.toLowerCase()));
+}
 
 export const isFirebaseConfigured = Boolean(
   envConfig.apiKey &&
@@ -108,7 +117,6 @@ export async function signInWithGoogle() {
     throw err;
   }
 
-  // Firebase Auth pre-authorizes localhost, not 127.0.0.1
   const currentUrl = new URL(window.location.href);
   if (currentUrl.hostname === '127.0.0.1') {
     currentUrl.hostname = 'localhost';
@@ -128,7 +136,216 @@ export async function logoutUser() {
   }
 }
 
-// ---- Firestore CRUD helpers (owner-scoped) ----
+// ---- User account tracking for analytics & roles ----
+
+export async function syncUserAccount(user) {
+  if (!db || !user) return;
+  const ref = doc(db, 'users', user.uid);
+  const now = new Date().toISOString();
+  const isAdmin = isSuperAdminUser(user);
+
+  try {
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      const currentRole = existing.data().role || 'parent';
+      const nextRole = isAdmin ? 'super_admin' : currentRole;
+      await updateDoc(ref, {
+        displayName: (user.displayName || existing.data().displayName || '').slice(0, 120),
+        email: user.emailVerified ? (user.email || '').slice(0, 160) : existing.data().email || '',
+        photoURL: (user.photoURL || '').slice(0, 300),
+        role: nextRole,
+        lastActiveAt: now,
+      });
+    } else {
+      await setDoc(ref, {
+        uid: user.uid,
+        displayName: (user.displayName || 'Dr. Jibo User').slice(0, 120),
+        email: user.emailVerified ? (user.email || '').slice(0, 160) : '',
+        photoURL: (user.photoURL || '').slice(0, 300),
+        role: isAdmin ? 'super_admin' : 'parent',
+        createdAt: now,
+        lastActiveAt: now,
+      });
+    }
+  } catch (err) {
+    console.warn('Could not sync user profile:', err?.message || err);
+  }
+}
+
+export async function promoteUserRole(uid, role) {
+  if (!db || !auth?.currentUser) throw new Error('AUTH_REQUIRED');
+  if (!['parent', 'doctor'].includes(role)) throw new Error('Invalid role');
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), { role });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+// ---- Public CMS Site Content ----
+
+export function subscribeSiteContent(onData) {
+  if (!db) return () => {};
+  const ref = doc(db, 'siteContent', 'home');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (snap.exists()) {
+        onData(snap.data());
+      } else {
+        onData(null);
+      }
+    },
+    (err) => {
+      console.warn('Site content fallback active:', err?.message || err);
+    }
+  );
+}
+
+export async function saveSiteContent(content) {
+  if (!db || !auth?.currentUser) throw new Error('AUTH_REQUIRED');
+  const path = 'siteContent/home';
+  try {
+    await setDoc(doc(db, 'siteContent', 'home'), {
+      ...content,
+      updatedAt: new Date().toISOString(),
+      updatedBy: auth.currentUser.email || auth.currentUser.uid,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+// ---- Public Doctors Directory + Super Admin CRUD ----
+
+export function subscribeDoctors(onData) {
+  if (!db) return () => {};
+  return onSnapshot(
+    collection(db, 'doctors'),
+    (snap) => {
+      onData(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    },
+    (err) => {
+      console.warn('Doctors catalog fallback active:', err?.message || err);
+    }
+  );
+}
+
+export async function upsertDoctor(doctor) {
+  if (!db || !auth?.currentUser) throw new Error('AUTH_REQUIRED');
+  const safeId = String(doctor.id || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+  if (!safeId) throw new Error('Valid doctor ID is required.');
+
+  const expNum = Number(doctor.experienceYears);
+  const feeNum = Number(doctor.feeBdt);
+  const ratingNum = Number(doctor.rating);
+  const revNum = Number(doctor.reviewsCount);
+
+  const safeSlots = Array.isArray(doctor.slots)
+    ? doctor.slots.map((s) => String(s).trim().slice(0, 24)).filter(Boolean).slice(0, 10)
+    : ['10:00 AM', '5:00 PM'];
+
+  const safePhoto =
+    doctor.photo && /^\/images\/[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)*$/.test(doctor.photo)
+      ? doctor.photo
+      : '/images/doc-anika.jpg';
+
+  const path = `doctors/${safeId}`;
+  try {
+    await setDoc(doc(db, 'doctors', safeId), {
+      ...doctor,
+      id: safeId,
+      photo: safePhoto,
+      slots: safeSlots.length ? safeSlots : ['10:00 AM', '5:00 PM'],
+      experienceYears: Number.isFinite(expNum) && expNum >= 0 ? Math.min(80, expNum) : 0,
+      feeBdt: Number.isFinite(feeNum) && feeNum >= 0 ? Math.min(1000000, feeNum) : 0,
+      rating: Number.isFinite(ratingNum) && ratingNum >= 0 && ratingNum <= 5 ? ratingNum : 4.9,
+      reviewsCount: Number.isFinite(revNum) && revNum >= 0 ? revNum : 0,
+      availableToday: Boolean(doctor.availableToday),
+      videoReady: Boolean(doctor.videoReady),
+      createdAt: doctor.createdAt || new Date().toISOString(),
+    });
+    return safeId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteDoctorRecord(doctorId) {
+  if (!db || !auth?.currentUser) throw new Error('AUTH_REQUIRED');
+  const path = `doctors/${doctorId}`;
+  try {
+    await deleteDoc(doc(db, 'doctors', doctorId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// ---- Doctor Applications (separate doctor signup flow) ----
+
+export async function submitDoctorApplication(payload) {
+  if (!db || !auth?.currentUser) throw new Error('AUTH_REQUIRED');
+  const path = `doctorApplications/${auth.currentUser.uid}`;
+  const expNum = Number(payload.experienceYears);
+  const feeNum = Number(payload.feeBdt);
+  try {
+    await setDoc(doc(db, 'doctorApplications', auth.currentUser.uid), {
+      ...payload,
+      ownerId: auth.currentUser.uid,
+      email: auth.currentUser.emailVerified ? (auth.currentUser.email || '').slice(0, 160) : '',
+      languages: (payload.languages || []).map((l) => String(l).trim().slice(0, 40)).filter(Boolean).slice(0, 10),
+      experienceYears: Number.isFinite(expNum) && expNum >= 0 ? Math.min(80, expNum) : 0,
+      feeBdt: Number.isFinite(feeNum) && feeNum >= 0 ? Math.min(1000000, feeNum) : 0,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function getMyDoctorApplication(userId) {
+  if (!db || !userId) return null;
+  try {
+    const snap = await getDoc(doc(db, 'doctorApplications', userId));
+    return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function updateDoctorApplicationStatus(appId, status) {
+  if (!db || !auth?.currentUser) throw new Error('AUTH_REQUIRED');
+  const path = `doctorApplications/${appId}`;
+  try {
+    await updateDoc(doc(db, 'doctorApplications', appId), { status });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+// ---- Super Admin Analytics Queries ----
+
+export async function loadAdminSnapshot() {
+  if (!db || !auth?.currentUser) return { users: [], appointments: [], applications: [] };
+  const [usersSnap, apptsSnap, appsSnap] = await Promise.all([
+    getDocs(collection(db, 'users')),
+    getDocs(collection(db, 'appointments')),
+    getDocs(collection(db, 'doctorApplications')),
+  ]);
+  return {
+    users: usersSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+    appointments: apptsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+    applications: appsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+  };
+}
+
+// ---- Parent-owned Firestore CRUD helpers ----
 
 export function subscribeAppointments(userId, onData, onError) {
   if (!db || !userId) return () => {};

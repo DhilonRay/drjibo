@@ -1,17 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
-import { DOCTORS, SPECIALTIES } from '../data/doctors.js';
+import { SPECIALTIES } from '../data/doctors.js';
 import DoctorCard from '../components/DoctorCard.jsx';
 
-export default function DoctorsPage({ onBook, onVideoCall }) {
-  const [query, setQuery] = useState('');
+export default function DoctorsPage({ doctors = [], onBook, onVideoCall }) {
+  const [query, setQuery] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('q') || '';
+  });
   const [specialty, setSpecialty] = useState('all');
   const [todayOnly, setTodayOnly] = useState(false);
   const [femaleOnly, setFemaleOnly] = useState(false);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return DOCTORS.filter((doc) => {
+    return doctors.filter((doc) => {
       if (specialty !== 'all' && doc.specialtyId !== specialty && !doc.secondarySpecialties?.includes(specialty)) {
         return false;
       }
@@ -21,11 +24,11 @@ export default function DoctorsPage({ onBook, onVideoCall }) {
       return (
         doc.name.toLowerCase().includes(q) ||
         doc.specialty.toLowerCase().includes(q) ||
-        doc.bio.toLowerCase().includes(q) ||
-        doc.hospital.toLowerCase().includes(q)
+        (doc.bio || '').toLowerCase().includes(q) ||
+        (doc.hospital || '').toLowerCase().includes(q)
       );
     });
-  }, [query, specialty, todayOnly, femaleOnly]);
+  }, [doctors, query, specialty, todayOnly, femaleOnly]);
 
   return (
     <>

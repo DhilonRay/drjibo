@@ -8,13 +8,20 @@ import CallPage from './pages/CallPage.jsx';
 import AssistantPage from './pages/AssistantPage.jsx';
 import AppointmentsPage from './pages/AppointmentsPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
+import DoctorSignupPage from './pages/DoctorSignupPage.jsx';
+import AdminPage from './pages/AdminPage.jsx';
 import { DOCTORS } from './data/doctors.js';
+import { DEFAULT_SITE_CONTENT } from './data/siteContent.js';
 import {
   auth,
   isFirebaseConfigured,
+  isSuperAdminUser,
   onAuthStateChanged,
   signInWithGoogle,
   logoutUser,
+  syncUserAccount,
+  subscribeSiteContent,
+  subscribeDoctors,
   subscribeAppointments,
   createAppointment,
   updateAppointmentStatus,
@@ -26,7 +33,51 @@ import {
   logCallSession,
 } from './lib/firebase.js';
 
-const VALID_PAGES = new Set(['home', 'doctors', 'assistant', 'call', 'appointments', 'login']);
+const VALID_PAGES = new Set([
+  'home',
+  'doctors',
+  'assistant',
+  'call',
+  'appointments',
+  'login',
+  'doctor-signup',
+  'admin',
+]);
+
+const PAGE_SEO = {
+  home: {
+    title: 'Dr. Jibo (drjibo) — Kids’ Doctors, Video Visits & AI Child Health Helper',
+    desc: 'Dr. Jibo (drjibo.com) connects parents with trusted pediatricians for online video consultations, fast appointment booking, and AI-guided child health support.',
+  },
+  doctors: {
+    title: 'Find Pediatricians & Kids’ Specialists — Dr. Jibo',
+    desc: 'Browse verified pediatricians on Dr. Jibo by newborn care, asthma, nutrition, skin allergies, and child development.',
+  },
+  assistant: {
+    title: 'Jibo AI Pediatric Helper — Child Health Questions & Triage | Dr. Jibo',
+    desc: 'Ask gentle everyday questions about kids’ fevers, coughs, rashes, sleep, and vaccines and get matched with the right pediatrician.',
+  },
+  call: {
+    title: 'Online Pediatric Video Consultation Room — Dr. Jibo',
+    desc: 'Connect face-to-face with a trusted kids’ doctor from home over Dr. Jibo’s calm telehealth video consultation room.',
+  },
+  appointments: {
+    title: 'My Visits & Child Health Profiles — Dr. Jibo',
+    desc: 'Manage your child’s booked pediatrician appointments, video call links, allergies, and visit history on Dr. Jibo.',
+  },
+  login: {
+    title: 'Parent Sign In & Sign Up — Dr. Jibo',
+    desc: 'Sign in to Dr. Jibo to book pediatric consultations and manage your family’s health records.',
+  },
+  'doctor-signup': {
+    title: 'Doctor Sign Up & Pediatrician Portal — Dr. Jibo',
+    desc: 'Are you a pediatrician? Register on Dr. Jibo with your BMDC number to offer online video consultations for kids.',
+  },
+  admin: {
+    title: 'Super Admin Console — Dr. Jibo',
+    desc: 'Manage Dr. Jibo website content, pediatricians, doctor applications, users, and monthly analytics.',
+  },
+};
 
 function readInitialPage() {
   const path = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
@@ -39,6 +90,8 @@ function readInitialPage() {
 export default function App() {
   const [page, setPage] = useState(readInitialPage);
   const [user, setUser] = useState(null);
+  const [siteContent, setSiteContent] = useState(DEFAULT_SITE_CONTENT);
+  const [doctors, setDoctors] = useState(DOCTORS);
   const [appointments, setAppointments] = useState([]);
   const [childrenProfiles, setChildrenProfiles] = useState([]);
   const [aiHistory, setAiHistory] = useState([]);
@@ -51,12 +104,41 @@ export default function App() {
   const [activeAppointment, setActiveAppointment] = useState(null);
   const [pendingAiPrompt, setPendingAiPrompt] = useState('');
 
+  const isSuperAdmin = isSuperAdminUser(user);
+
+  // Dynamic route-level SEO tags
+  useEffect(() => {
+    const meta = PAGE_SEO[page] || PAGE_SEO.home;
+    document.title = meta.title;
+    const descEl = document.querySelector('meta[name="description"]');
+    if (descEl) descEl.setAttribute('content', meta.desc);
+    const canonEl = document.querySelector('link[rel="canonical"]');
+    const url = page === 'home' ? 'https://drjibo.com/' : `https://drjibo.com/${page}`;
+    if (canonEl) canonEl.setAttribute('href', url);
+  }, [page]);
+
   useEffect(() => {
     const onPop = () => setPage(readInitialPage());
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
+  // Public CMS content & doctors subscriptions
+  useEffect(() => {
+    if (!isFirebaseConfigured) return undefined;
+    const unsubCms = subscribeSiteContent((data) => {
+      if (data) setSiteContent({ ...DEFAULT_SITE_CONTENT, ...data });
+    });
+    const unsubDocs = subscribeDoctors((docs) => {
+      if (docs.length > 0) setDoctors(docs);
+    });
+    return () => {
+      unsubCms();
+      unsubDocs();
+    };
+  }, []);
+
+  // Auth & private owner-scoped subscriptions
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) return undefined;
 
@@ -69,6 +151,7 @@ export default function App() {
       setUser(currentUser);
 
       if (currentUser) {
+        syncUserAccount(currentUser);
         unsubAppts = subscribeAppointments(currentUser.uid, setAppointments, () => {});
         unsubKids = subscribeChildren(currentUser.uid, setChildrenProfiles, () => {});
         loadAiMessages(currentUser.uid)
@@ -98,6 +181,14 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
+  const handleSignInWithRole = async () => {
+    const signedIn = await signInWithGoogle();
+    if (signedIn) {
+      await syncUserAccount(signedIn);
+    }
+    return signedIn;
+  };
+
   const handleOpenBooking = (doctor, visitType = 'video') => {
     setBookingDoctor(doctor);
     setBookingVisitType(visitType);
@@ -105,7 +196,7 @@ export default function App() {
   };
 
   const handleGoToCall = (doctor, appointment = null) => {
-    setCallDoctor(doctor || DOCTORS[0]);
+    setCallDoctor(doctor || doctors[0] || DOCTORS[0]);
     setActiveAppointment(appointment);
     navigate('call');
   };
@@ -128,7 +219,7 @@ export default function App() {
     }
 
     if (!auth.currentUser) {
-      const signedIn = await signInWithGoogle();
+      const signedIn = await handleSignInWithRole('parent');
       if (!signedIn) {
         throw new Error('Please sign in to save your booking.');
       }
@@ -152,7 +243,7 @@ export default function App() {
       return;
     }
     if (!auth.currentUser) {
-      await signInWithGoogle();
+      await handleSignInWithRole('parent');
     }
     await addChildProfile(child);
   };
@@ -185,11 +276,25 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <Header currentPage={page} onNavigate={navigate} user={user} onSignOut={handleSignOut} />
+      {siteContent?.announcementEnabled && siteContent?.announcementText && (
+        <div className="announcement-bar" role="status">
+          {siteContent.announcementText}
+        </div>
+      )}
+
+      <Header
+        currentPage={page}
+        onNavigate={navigate}
+        user={user}
+        isSuperAdmin={isSuperAdmin}
+        onSignOut={handleSignOut}
+      />
 
       <main className="app-main">
         {page === 'home' && (
           <HomePage
+            siteContent={siteContent}
+            doctors={doctors}
             onNavigate={navigate}
             onBook={handleOpenBooking}
             onVideoCall={handleGoToCall}
@@ -198,7 +303,7 @@ export default function App() {
         )}
 
         {page === 'doctors' && (
-          <DoctorsPage onBook={handleOpenBooking} onVideoCall={handleGoToCall} />
+          <DoctorsPage doctors={doctors} onBook={handleOpenBooking} onVideoCall={handleGoToCall} />
         )}
 
         {page === 'assistant' && (
@@ -239,13 +344,38 @@ export default function App() {
           <LoginPage
             user={user}
             isFirebaseConfigured={isFirebaseConfigured}
-            onGoogleSignIn={signInWithGoogle}
+            onGoogleSignIn={handleSignInWithRole}
             onNavigate={navigate}
+          />
+        )}
+
+        {page === 'doctor-signup' && (
+          <DoctorSignupPage
+            user={user}
+            isFirebaseConfigured={isFirebaseConfigured}
+            onGoogleSignIn={handleSignInWithRole}
+            onNavigate={navigate}
+          />
+        )}
+
+        {page === 'admin' && (
+          <AdminPage
+            user={user}
+            isSuperAdmin={isSuperAdmin}
+            isFirebaseConfigured={isFirebaseConfigured}
+            siteContent={siteContent}
+            doctors={doctors}
+            onSiteContentUpdated={setSiteContent}
+            onDoctorsUpdated={setDoctors}
+            onNavigate={navigate}
+            onGoogleSignIn={() => handleSignInWithRole('parent')}
           />
         )}
       </main>
 
-      {page !== 'login' && <Footer onNavigate={navigate} />}
+      {page !== 'login' && page !== 'doctor-signup' && (
+        <Footer onNavigate={navigate} siteContent={siteContent} />
+      )}
 
       <BookingDialog
         open={bookingOpen}

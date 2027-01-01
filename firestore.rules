@@ -7,86 +7,56 @@ service cloud.firestore {
     // Assumed Data Model (Dr. Jibo Pediatric Telehealth Platform)
     // ===============================================================
     //
-    // Note on dates/timestamps: The client SDK persists `createdAt` as an
-    // ISO 8601 string (`new Date().toISOString()`) and `date` as a
-    // `YYYY-MM-DD` string per firebase-blueprint.json. Regex checks enforce
-    // format and month/day bounds only (not leap years, 30-day months, or
-    // server-clock `request.time` recency). Consider migrating `createdAt`
-    // to Firestore `timestamp` (`request.time`) in a future hardening pass.
+    // Note on dates/timestamps: The client SDK persists `createdAt`,
+    // `lastActiveAt`, and `updatedAt` as ISO 8601 strings
+    // (`new Date().toISOString()`) and `date` as a `YYYY-MM-DD` string per
+    // firebase-blueprint.json. Regex checks enforce format and month/day
+    // bounds only (not leap years, 30-day months, or server-clock recency).
     //
-    // Note on doctor catalog / fee verification: `/doctors` is currently
-    // served from static `src/data/doctors.js` and not yet seeded in
-    // Firestore, so rules do not call `exists(/doctors/{doctorId})` or
-    // verify `feeBdt` against the catalog document yet. Seed `/doctors` in
-    // Firestore (or move booking creation server-side) before enforcing
-    // catalog-backed `doctorId`/`feeBdt` checks.
+    // Note on doctor catalog / fee verification: `/doctors` is editable by
+    // Super Admin and falls back to static `src/data/doctors.js` until seeded
+    // in Firestore. Once seeded and static fallback is retired, enforce
+    // `exists(/doctors/{doctorId})` and server/catalog-verified `feeBdt`.
+    //
+    // Super Admin authority: Verified Google token email matching
+    // `roydhilon@gmail.com` (`email_verified == true`). Never trust
+    // client-supplied `role` fields for admin privileges.
+    //
+    // Collection: /users/{userId}
+    // Access: Owner `get`; Super Admin `get` + `list` (prevents PII enumeration).
+    //   - Create/update by owner only; delete denied.
+    //   - Non-admins cannot assign or escalate to `super_admin`.
+    //
+    // Collection: /siteContent/{pageId}
+    // Access: Public read (CMS copy). Super Admin create/update on `pageId == 'home'` only.
+    //   - Delete denied.
     //
     // Collection: /doctors/{doctorId}
-    // Access: Public read-only catalog (contains no PII). All client writes denied.
-    // Fields: id, name, credentials, specialty, specialtyId, experienceYears,
-    //         feeBdt, rating, reviewsCount, languages, hospital, availableToday,
-    //         videoReady, nextSlot, photo, bio
+    // Access: Public read-only catalog (no PII). Super Admin create/update/delete only.
+    //
+    // Collection: /doctorApplications/{applicationId}
+    // Access: Owner `get` (`uid == applicationId`); Super Admin `get` + `list`.
+    //   - Create by owner with `status == 'pending'`.
+    //   - Update by Super Admin only (`status` field only).
+    //   - Delete denied.
     //
     // Collection: /children/{childId}
-    // Access: Private, parent-owned (`ownerId == request.auth.uid`).
-    // Fields:
-    //   - ownerId: string (required, immutable, == request.auth.uid, max 128)
-    //   - name: string (required, non-blank, 1..100)
-    //   - ageLabel: string (required, non-blank, 1..40)
-    //   - ageGroup: string (required, 'infant' | 'toddler' | 'preschool' | 'school' | 'teen')
-    //   - bloodGroup: string (optional, 0..10)
-    //   - allergies: string (optional, 0..300)
-    //   - notes: string (optional, 0..500)
-    //   - createdAt: string (required, immutable, ISO 8601, 1..40)
+    // Access: Strictly private, parent-owned (`ownerId == request.auth.uid`).
+    //   - No Super Admin access to private child health profiles.
     //
     // Collection: /appointments/{appointmentId}
-    // Access: Private, parent-owned (`ownerId == request.auth.uid`).
-    //   - Create enforces status == 'confirmed' and verified auth token email
-    //     when `parentEmail` is non-empty.
-    //   - Update allows owner only to transition status: 'confirmed' -> 'cancelled'.
-    //   - Delete denied to preserve visit history integrity.
-    // Fields:
-    //   - ownerId: string (required, immutable, == request.auth.uid, max 128)
-    //   - doctorId: string (required, immutable, ^[a-z0-9-]+$, 1..64)
-    //   - doctorName: string (required, immutable, non-blank, 1..120)
-    //   - doctorSpecialty: string (optional, immutable, 0..80)
-    //   - doctorPhoto: string (optional, immutable, 0..200, '' or local /images/...)
-    //   - childName: string (required, immutable, non-blank, 1..100)
-    //   - childAge: string (required, immutable, non-blank, 1..40)
-    //   - childWeight: string (optional, immutable, 0..30)
-    //   - parentEmail: string (optional, immutable, 0..160, '' or valid email matching verified token on create)
-    //   - visitType: string (required, immutable, 'video' | 'clinic')
-    //   - date: string (required, immutable, YYYY-MM-DD)
-    //   - timeSlot: string (required, immutable, non-blank, 1..20)
-    //   - reason: string (required, immutable, non-blank, 1..600)
-    //   - feeBdt: number (optional, immutable, 0..1000000)
-    //   - status: string (required, 'confirmed' | 'completed' | 'cancelled')
-    //   - createdAt: string (required, immutable, ISO 8601, 1..40)
+    // Access: Owner read; Super Admin read (booking analytics).
+    //   - Create by owner only (`status == 'confirmed'`, verified token email).
+    //   - Update by owner only (`status`: 'confirmed' -> 'cancelled').
+    //   - Delete denied.
     //
     // Collection: /aiMessages/{messageId}
-    // Access: Private, parent-owned (`ownerId == request.auth.uid`).
-    //   - Read and create only; update and delete denied.
-    // Fields:
-    //   - ownerId: string (required, == request.auth.uid, max 128)
-    //   - role: string (required, 'user' | 'assistant')
-    //   - text: string (required, non-blank, 1..4000)
-    //   - ageGroup: string (optional, '' or 'infant' | 'toddler' | 'preschool' | 'school' | 'teen')
-    //   - urgency: string (optional, 'routine' | 'soon' | 'urgent')
-    //   - suggestedDoctorIds: list<string> (optional, size <= 5, valid doctor IDs)
-    //   - createdAt: string (required, ISO 8601, 1..40)
+    // Access: Strictly private, parent-owned (`ownerId == request.auth.uid`).
+    //   - Append-only; no Super Admin access; update/delete denied.
     //
     // Collection: /callSessions/{sessionId}
-    // Access: Private, parent-owned (`ownerId == request.auth.uid`).
-    //   - Read and create only (`status == 'ended'` on create); update and delete denied.
-    // Fields:
-    //   - ownerId: string (required, == request.auth.uid, max 128)
-    //   - appointmentId: string (optional, 0..128, '' or owner's video appointment ID matching doctorId)
-    //   - doctorId: string (required, ^[a-z0-9-]+$, 1..64)
-    //   - doctorName: string (required, non-blank, 1..120)
-    //   - status: string (required, 'waiting' | 'active' | 'ended'; create enforces 'ended')
-    //   - durationSeconds: number (optional, 0..86400)
-    //   - summaryNote: string (optional, 0..1000)
-    //   - createdAt: string (required, ISO 8601, 1..40)
+    // Access: Strictly private, parent-owned (`ownerId == request.auth.uid`).
+    //   - Append-only (`status == 'ended'` on create); no Super Admin access; update/delete denied.
     //
     // ===============================================================
 
@@ -96,6 +66,13 @@ service cloud.firestore {
 
     function isAuthenticated() {
       return request.auth != null;
+    }
+
+    function isSuperAdmin() {
+      return isAuthenticated() &&
+        request.auth.token.get('email_verified', false) == true &&
+        request.auth.token.get('email', '') is string &&
+        request.auth.token.get('email', '').lower() == 'roydhilon@gmail.com';
     }
 
     function isDocOwner() {
@@ -165,11 +142,33 @@ service cloud.firestore {
         email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$');
     }
 
+    function isValidHttpsUrl(url, maxLen) {
+      return url is string &&
+        url.size() <= maxLen &&
+        (url == '' ||
+         url.matches('^https://[a-zA-Z0-9.-]+(:[0-9]+)?/.*$'));
+    }
+
     function isValidPhotoPath(photo) {
       return photo is string &&
-        photo.size() <= 200 &&
+        photo.size() <= 300 &&
         (photo == '' ||
          photo.matches('^/images/[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)*$'));
+    }
+
+    function isValidShortStringList(items, maxSize, maxItemLen) {
+      return items is list &&
+        items.size() <= maxSize &&
+        (items.size() < 1 || (items[0] is string && items[0].size() <= maxItemLen)) &&
+        (items.size() < 2 || (items[1] is string && items[1].size() <= maxItemLen)) &&
+        (items.size() < 3 || (items[2] is string && items[2].size() <= maxItemLen)) &&
+        (items.size() < 4 || (items[3] is string && items[3].size() <= maxItemLen)) &&
+        (items.size() < 5 || (items[4] is string && items[4].size() <= maxItemLen)) &&
+        (items.size() < 6 || (items[5] is string && items[5].size() <= maxItemLen)) &&
+        (items.size() < 7 || (items[6] is string && items[6].size() <= maxItemLen)) &&
+        (items.size() < 8 || (items[7] is string && items[7].size() <= maxItemLen)) &&
+        (items.size() < 9 || (items[8] is string && items[8].size() <= maxItemLen)) &&
+        (items.size() < 10 || (items[9] is string && items[9].size() <= maxItemLen));
     }
 
     function isValidSuggestedDoctorIds(ids) {
@@ -182,11 +181,89 @@ service cloud.firestore {
         (ids.size() < 5 || isValidDoctorId(ids[4]));
     }
 
+    function isValidStatItem(item) {
+      return item is map &&
+        hasOnlyAllowedFields(item, ['value', 'label']) &&
+        isOptionalString(item, 'value', 40) &&
+        isOptionalString(item, 'label', 80);
+    }
+
+    function isValidStatsList(items) {
+      return items is list &&
+        items.size() <= 6 &&
+        (items.size() < 1 || isValidStatItem(items[0])) &&
+        (items.size() < 2 || isValidStatItem(items[1])) &&
+        (items.size() < 3 || isValidStatItem(items[2])) &&
+        (items.size() < 4 || isValidStatItem(items[3])) &&
+        (items.size() < 5 || isValidStatItem(items[4])) &&
+        (items.size() < 6 || isValidStatItem(items[5]));
+    }
+
+    function isValidStepItem(item) {
+      return item is map &&
+        hasOnlyAllowedFields(item, ['num', 'title', 'description']) &&
+        isOptionalString(item, 'num', 10) &&
+        isOptionalString(item, 'title', 80) &&
+        isOptionalString(item, 'description', 400);
+    }
+
+    function isValidStepsList(items) {
+      return items is list &&
+        items.size() <= 6 &&
+        (items.size() < 1 || isValidStepItem(items[0])) &&
+        (items.size() < 2 || isValidStepItem(items[1])) &&
+        (items.size() < 3 || isValidStepItem(items[2])) &&
+        (items.size() < 4 || isValidStepItem(items[3])) &&
+        (items.size() < 5 || isValidStepItem(items[4])) &&
+        (items.size() < 6 || isValidStepItem(items[5]));
+    }
+
+    function isValidCustomSection(item) {
+      return item is map &&
+        hasOnlyAllowedFields(item, ['id', 'title', 'body', 'ctaLabel', 'ctaTarget']) &&
+        isOptionalString(item, 'id', 64) &&
+        isOptionalString(item, 'title', 120) &&
+        isOptionalString(item, 'body', 1000) &&
+        isOptionalString(item, 'ctaLabel', 40) &&
+        (!('ctaTarget' in item) ||
+          (item.ctaTarget is string &&
+           (item.ctaTarget == '' ||
+            item.ctaTarget in [
+              'home', 'doctors', 'assistant', 'call',
+              'appointments', 'login', 'doctor-signup'
+            ])));
+    }
+
+    function isValidCustomSectionsList(items) {
+      return items is list &&
+        items.size() <= 12 &&
+        (items.size() < 1 || isValidCustomSection(items[0])) &&
+        (items.size() < 2 || isValidCustomSection(items[1])) &&
+        (items.size() < 3 || isValidCustomSection(items[2])) &&
+        (items.size() < 4 || isValidCustomSection(items[3])) &&
+        (items.size() < 5 || isValidCustomSection(items[4])) &&
+        (items.size() < 6 || isValidCustomSection(items[5])) &&
+        (items.size() < 7 || isValidCustomSection(items[6])) &&
+        (items.size() < 8 || isValidCustomSection(items[7])) &&
+        (items.size() < 9 || isValidCustomSection(items[8])) &&
+        (items.size() < 10 || isValidCustomSection(items[9])) &&
+        (items.size() < 11 || isValidCustomSection(items[10])) &&
+        (items.size() < 12 || isValidCustomSection(items[11]));
+    }
+
+    function matchesVerifiedTokenEmail(email) {
+      return email is string &&
+        (email == '' ||
+         (request.auth.token.get('email_verified', false) == true &&
+          ('email' in request.auth.token) &&
+          email == request.auth.token.email));
+    }
+
     function matchesOwnedVideoAppointment(apptPath, doctorId) {
-      let appt = get(apptPath).data;
-      return appt.get('ownerId', '') == request.auth.uid &&
-        appt.get('doctorId', '') == doctorId &&
-        appt.get('visitType', '') == 'video';
+      return exists(apptPath) &&
+        get(apptPath).data.get('ownerId', '') == request.auth.uid &&
+        get(apptPath).data.get('doctorId', '') == doctorId &&
+        get(apptPath).data.get('visitType', '') == 'video';
     }
 
     function isValidOwnerAppointmentRef(data) {
@@ -205,6 +282,127 @@ service cloud.firestore {
     // ===============================================================
     // Domain Validators (Used in BOTH create and update rules)
     // ===============================================================
+
+    function isValidUserAccount(data) {
+      return hasOnlyAllowedFields(data, [
+          'uid', 'displayName', 'email', 'photoURL',
+          'role', 'createdAt', 'lastActiveAt'
+        ]) &&
+        hasRequiredFields(data, ['uid', 'role', 'createdAt', 'lastActiveAt']) &&
+        isRequiredString(data, 'uid', 128) &&
+        isOptionalString(data, 'displayName', 120) &&
+        (!('email' in data) ||
+          (data.email is string &&
+           data.email.size() <= 160 &&
+           (data.email == '' || isValidEmail(data.email)))) &&
+        (!('photoURL' in data) || isValidHttpsUrl(data.photoURL, 300)) &&
+        data.role is string &&
+        data.role in ['parent', 'doctor', 'super_admin'] &&
+        isValidIsoTimestamp(data.createdAt) &&
+        isValidIsoTimestamp(data.lastActiveAt);
+    }
+
+    function isValidSiteContent(data) {
+      return hasOnlyAllowedFields(data, [
+          'announcementEnabled', 'announcementText',
+          'heroEyebrow', 'heroTitle', 'heroSubtitle',
+          'primaryCtaLabel', 'secondaryCtaLabel',
+          'stats', 'stepsTitle', 'stepsSubtitle', 'steps',
+          'customSections', 'emergencyText',
+          'supportEmail', 'supportHours', 'supportLocation',
+          'updatedAt', 'updatedBy'
+        ]) &&
+        hasRequiredFields(data, ['heroTitle', 'heroSubtitle']) &&
+        (!('announcementEnabled' in data) || data.announcementEnabled is bool) &&
+        isOptionalString(data, 'announcementText', 240) &&
+        isOptionalString(data, 'heroEyebrow', 120) &&
+        isRequiredString(data, 'heroTitle', 160) &&
+        isRequiredString(data, 'heroSubtitle', 500) &&
+        isOptionalString(data, 'primaryCtaLabel', 40) &&
+        isOptionalString(data, 'secondaryCtaLabel', 40) &&
+        (!('stats' in data) || isValidStatsList(data.stats)) &&
+        isOptionalString(data, 'stepsTitle', 120) &&
+        isOptionalString(data, 'stepsSubtitle', 300) &&
+        (!('steps' in data) || isValidStepsList(data.steps)) &&
+        (!('customSections' in data) || isValidCustomSectionsList(data.customSections)) &&
+        isOptionalString(data, 'emergencyText', 500) &&
+        (!('supportEmail' in data) ||
+          (data.supportEmail is string &&
+           data.supportEmail.size() <= 160 &&
+           (data.supportEmail == '' || isValidEmail(data.supportEmail)))) &&
+        isOptionalString(data, 'supportHours', 80) &&
+        isOptionalString(data, 'supportLocation', 120) &&
+        (!('updatedAt' in data) || isValidIsoTimestamp(data.updatedAt)) &&
+        isOptionalString(data, 'updatedBy', 160);
+    }
+
+    function isValidDoctor(data, doctorId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'name', 'credentials', 'specialty', 'specialtyId',
+          'secondarySpecialties', 'experienceYears', 'feeBdt', 'rating',
+          'reviewsCount', 'languages', 'hospital', 'gender',
+          'availableToday', 'videoReady', 'nextSlot', 'slots',
+          'photo', 'bio', 'bmdcReg', 'ownerId', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'id', 'name', 'specialty', 'specialtyId',
+          'feeBdt', 'availableToday', 'videoReady'
+        ]) &&
+        data.id == doctorId &&
+        isValidDoctorId(data.id) &&
+        isRequiredString(data, 'name', 120) &&
+        isOptionalString(data, 'credentials', 120) &&
+        isRequiredString(data, 'specialty', 80) &&
+        isRequiredString(data, 'specialtyId', 40) &&
+        (!('secondarySpecialties' in data) || isValidShortStringList(data.secondarySpecialties, 10, 40)) &&
+        (!('experienceYears' in data) || isNonNegativeNumber(data.experienceYears, 80)) &&
+        isNonNegativeNumber(data.feeBdt, 1000000) &&
+        (!('rating' in data) || isNonNegativeNumber(data.rating, 5)) &&
+        (!('reviewsCount' in data) || isNonNegativeNumber(data.reviewsCount, 1000000)) &&
+        (!('languages' in data) || isValidShortStringList(data.languages, 10, 40)) &&
+        isOptionalString(data, 'hospital', 160) &&
+        (!('gender' in data) || (data.gender is string && data.gender in ['female', 'male', 'other'])) &&
+        data.availableToday is bool &&
+        data.videoReady is bool &&
+        isOptionalString(data, 'nextSlot', 60) &&
+        (!('slots' in data) || isValidShortStringList(data.slots, 10, 24)) &&
+        (!('photo' in data) || isValidPhotoPath(data.photo)) &&
+        isOptionalString(data, 'bio', 600) &&
+        isOptionalString(data, 'bmdcReg', 40) &&
+        isOptionalString(data, 'ownerId', 128) &&
+        (!('createdAt' in data) || isValidIsoTimestamp(data.createdAt));
+    }
+
+    function isValidDoctorApplication(data) {
+      return hasOnlyAllowedFields(data, [
+          'ownerId', 'email', 'name', 'bmdcReg', 'credentials',
+          'specialty', 'specialtyId', 'experienceYears', 'feeBdt',
+          'hospital', 'gender', 'languages', 'bio', 'status', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'ownerId', 'name', 'bmdcReg', 'credentials',
+          'specialty', 'specialtyId', 'feeBdt', 'status', 'createdAt'
+        ]) &&
+        isRequiredString(data, 'ownerId', 128) &&
+        (!('email' in data) ||
+          (data.email is string &&
+           data.email.size() <= 160 &&
+           (data.email == '' || isValidEmail(data.email)))) &&
+        isRequiredString(data, 'name', 120) &&
+        isRequiredString(data, 'bmdcReg', 40) &&
+        isRequiredString(data, 'credentials', 120) &&
+        isRequiredString(data, 'specialty', 80) &&
+        isRequiredString(data, 'specialtyId', 40) &&
+        (!('experienceYears' in data) || isNonNegativeNumber(data.experienceYears, 80)) &&
+        isNonNegativeNumber(data.feeBdt, 1000000) &&
+        isOptionalString(data, 'hospital', 160) &&
+        (!('gender' in data) || (data.gender is string && data.gender in ['female', 'male', 'other'])) &&
+        (!('languages' in data) || isValidShortStringList(data.languages, 10, 40)) &&
+        isOptionalString(data, 'bio', 600) &&
+        data.status is string &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        isValidIsoTimestamp(data.createdAt);
+    }
 
     function isValidChildProfile(data) {
       return hasOnlyAllowedFields(data, [
@@ -300,13 +498,71 @@ service cloud.firestore {
     // Collection Rules
     // ===============================================================
 
-    // Public read-only pediatric specialist directory (no PII).
-    match /doctors/{doctorId} {
-      allow read: if true;
-      allow write: if false;
+    // Registered user accounts for role tracking and Super Admin analytics.
+    match /users/{userId} {
+      allow get: if (isAuthenticated() && request.auth.uid == userId) || isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isAuthenticated() &&
+        request.auth.uid == userId &&
+        isValidUserAccount(request.resource.data) &&
+        request.resource.data.uid == request.auth.uid &&
+        ((isSuperAdmin() && request.resource.data.role in ['super_admin', 'parent', 'doctor']) ||
+         (!isSuperAdmin() && request.resource.data.role == 'parent')) &&
+        (!('email' in request.resource.data) ||
+          matchesVerifiedTokenEmail(request.resource.data.email));
+      allow update: if (isAuthenticated() &&
+          request.auth.uid == userId &&
+          isValidUserAccount(request.resource.data) &&
+          areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+          ((isSuperAdmin() && request.resource.data.role == 'super_admin') ||
+           (!isSuperAdmin() &&
+            request.resource.data.role == resource.data.get('role', 'parent'))) &&
+          (!('email' in request.resource.data) ||
+            request.resource.data.email == resource.data.get('email', '') ||
+            matchesVerifiedTokenEmail(request.resource.data.email))) ||
+        (isSuperAdmin() &&
+          isValidUserAccount(request.resource.data) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role']) &&
+          request.resource.data.role in ['parent', 'doctor']);
+      allow delete: if false;
     }
 
-    // Private parent-owned child health profiles.
+    // Public website CMS content editable only by Super Admin.
+    match /siteContent/{pageId} {
+      allow read: if true;
+      allow create, update: if isSuperAdmin() &&
+        pageId == 'home' &&
+        isValidSiteContent(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Public read-only pediatric specialist directory managed by Super Admin.
+    match /doctors/{doctorId} {
+      allow read: if true;
+      allow create, update: if isSuperAdmin() &&
+        isValidDoctor(request.resource.data, doctorId);
+      allow delete: if isSuperAdmin();
+    }
+
+    // Doctor onboarding applications submitted at /doctor-signup.
+    match /doctorApplications/{applicationId} {
+      allow get: if (isAuthenticated() && request.auth.uid == applicationId) || isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isAuthenticated() &&
+        request.auth.uid == applicationId &&
+        isValidDoctorApplication(request.resource.data) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        (!('email' in request.resource.data) ||
+          matchesVerifiedTokenEmail(request.resource.data.email));
+      allow update: if isSuperAdmin() &&
+        isValidDoctorApplication(request.resource.data) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+        request.resource.data.status in ['pending', 'approved', 'rejected'];
+      allow delete: if false;
+    }
+
+    // Strictly private parent-owned child health profiles (no Super Admin access).
     match /children/{childId} {
       allow read: if isDocOwner();
       allow create: if isAuthenticated() &&
@@ -318,18 +574,15 @@ service cloud.firestore {
       allow delete: if isDocOwner();
     }
 
-    // Private parent-owned appointment bookings.
+    // Parent-owned appointment bookings; Super Admin read for analytics only.
     match /appointments/{appointmentId} {
-      allow read: if isDocOwner();
+      allow read: if isDocOwner() || isSuperAdmin();
       allow create: if isAuthenticated() &&
         isValidAppointment(request.resource.data) &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.status == 'confirmed' &&
         (!('parentEmail' in request.resource.data) ||
-          request.resource.data.parentEmail == '' ||
-          (request.auth.token.get('email_verified', false) == true &&
-           ('email' in request.auth.token) &&
-           request.resource.data.parentEmail == request.auth.token.email));
+          matchesVerifiedTokenEmail(request.resource.data.parentEmail));
       allow update: if isDocOwner() &&
         isValidAppointment(request.resource.data) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
@@ -338,7 +591,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Private parent-owned Jibo AI pediatric assistant messages (append-only).
+    // Strictly private parent-owned Jibo AI assistant messages (append-only, no Super Admin access).
     match /aiMessages/{messageId} {
       allow read: if isDocOwner();
       allow create: if isAuthenticated() &&
@@ -347,7 +600,7 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Private parent-owned video consultation call logs (append-only).
+    // Strictly private parent-owned video consultation call logs (append-only, no Super Admin access).
     match /callSessions/{sessionId} {
       allow read: if isDocOwner();
       allow create: if isAuthenticated() &&

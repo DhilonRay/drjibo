@@ -1,15 +1,16 @@
 import React from 'react';
 import { Stethoscope, PhoneCall } from 'lucide-react';
+import { DEFAULT_SITE_CONTENT } from '../data/siteContent.js';
 
-export default function Footer({ onNavigate }) {
+export default function Footer({ onNavigate, siteContent }) {
+  const content = { ...DEFAULT_SITE_CONTENT, ...(siteContent || {}) };
+
   return (
     <footer className="site-footer">
       <div className="container">
         <div className="footer-emergency" role="note">
           <PhoneCall size={16} style={{ verticalAlign: '-3px', marginRight: '0.45rem' }} aria-hidden="true" />
-          <strong>Emergency Notice:</strong> If your child has trouble breathing, seizures, bluish lips, severe
-          dehydration, or is an infant under 3 months with a fever (100.4°F / 38°C+), call <strong>999</strong> or go
-          to the nearest pediatric emergency room right away.
+          <strong>Emergency Notice:</strong> {content.emergencyText}
         </div>
 
         <div className="footer-grid">
@@ -34,6 +35,7 @@ export default function Footer({ onNavigate }) {
               <li><button type="button" onClick={() => onNavigate('doctors')}>Find a Pediatrician</button></li>
               <li><button type="button" onClick={() => onNavigate('call')}>Online Video Visit</button></li>
               <li><button type="button" onClick={() => onNavigate('assistant')}>AI Pediatric Helper</button></li>
+              <li><button type="button" onClick={() => onNavigate('doctor-signup')}>Join as a Doctor</button></li>
               <li><button type="button" onClick={() => onNavigate('appointments')}>My Visits & Kids</button></li>
             </ul>
           </div>
@@ -42,9 +44,10 @@ export default function Footer({ onNavigate }) {
             <h3>Parent Care</h3>
             <ul className="footer-links">
               <li><button type="button" onClick={() => onNavigate('login')}>Parent Sign In</button></li>
-              <li><span style={{ color: 'rgba(247, 251, 250, 0.72)' }}>Support: care@drjibo.com</span></li>
-              <li><span style={{ color: 'rgba(247, 251, 250, 0.72)' }}>Hours: 8:00 AM – 11:00 PM BST</span></li>
-              <li><span style={{ color: 'rgba(247, 251, 250, 0.72)' }}>Dhaka & Online Worldwide</span></li>
+              <li><span style={{ color: 'rgba(247, 251, 250, 0.72)' }}>Support: {content.supportEmail}</span></li>
+              <li><span style={{ color: 'rgba(247, 251, 250, 0.72)' }}>Hours: {content.supportHours}</span></li>
+              <li><span style={{ color: 'rgba(247, 251, 250, 0.72)' }}>{content.supportLocation}</span></li>
+              <li><button type="button" onClick={() => onNavigate('admin')}>Admin Console</button></li>
             </ul>
           </div>
         </div>

@@ -1,8 +1,49 @@
 {
   "entities": {
+    "UserAccount": {
+      "title": "User Account",
+      "description": "Registered parent, doctor, or super admin profile tracked for analytics and access.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "photoURL": { "type": "string", "maxLength": 300 },
+        "role": { "type": "string", "maxLength": 20, "pattern": "^(parent|doctor|super_admin)$" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "lastActiveAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["uid", "role", "createdAt", "lastActiveAt"]
+    },
+    "SiteContent": {
+      "title": "Website Content (CMS)",
+      "description": "Super-admin editable homepage, announcement banner, steps, custom blocks, and footer copy.",
+      "type": "object",
+      "properties": {
+        "announcementEnabled": { "type": "boolean" },
+        "announcementText": { "type": "string", "maxLength": 240 },
+        "heroEyebrow": { "type": "string", "maxLength": 120 },
+        "heroTitle": { "type": "string", "maxLength": 160 },
+        "heroSubtitle": { "type": "string", "maxLength": 500 },
+        "primaryCtaLabel": { "type": "string", "maxLength": 40 },
+        "secondaryCtaLabel": { "type": "string", "maxLength": 40 },
+        "stats": { "type": "array", "maxItems": 6 },
+        "stepsTitle": { "type": "string", "maxLength": 120 },
+        "stepsSubtitle": { "type": "string", "maxLength": 300 },
+        "steps": { "type": "array", "maxItems": 6 },
+        "customSections": { "type": "array", "maxItems": 12 },
+        "emergencyText": { "type": "string", "maxLength": 500 },
+        "supportEmail": { "type": "string", "maxLength": 160 },
+        "supportHours": { "type": "string", "maxLength": 80 },
+        "supportLocation": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "maxLength": 40 },
+        "updatedBy": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["heroTitle", "heroSubtitle"]
+    },
     "Doctor": {
       "title": "Pediatric Doctor",
-      "description": "Public directory record for a verified pediatric specialist on Dr. Jibo.",
+      "description": "Public directory record for a verified pediatric specialist managed by Super Admin.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9-]+$" },
@@ -10,19 +51,48 @@
         "credentials": { "type": "string", "maxLength": 120 },
         "specialty": { "type": "string", "maxLength": 80 },
         "specialtyId": { "type": "string", "maxLength": 40 },
+        "secondarySpecialties": { "type": "array", "items": { "type": "string", "maxLength": 40 } },
         "experienceYears": { "type": "number" },
         "feeBdt": { "type": "number" },
         "rating": { "type": "number" },
         "reviewsCount": { "type": "number" },
         "languages": { "type": "array", "items": { "type": "string", "maxLength": 40 } },
         "hospital": { "type": "string", "maxLength": 160 },
+        "gender": { "type": "string", "maxLength": 20, "pattern": "^(female|male|other)$" },
         "availableToday": { "type": "boolean" },
         "videoReady": { "type": "boolean" },
         "nextSlot": { "type": "string", "maxLength": 60 },
-        "photo": { "type": "string", "maxLength": 200 },
-        "bio": { "type": "string", "maxLength": 600 }
+        "slots": { "type": "array", "items": { "type": "string", "maxLength": 24 } },
+        "photo": { "type": "string", "maxLength": 300 },
+        "bio": { "type": "string", "maxLength": 600 },
+        "bmdcReg": { "type": "string", "maxLength": 40 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 40 }
       },
       "required": ["id", "name", "specialty", "specialtyId", "feeBdt", "availableToday", "videoReady"]
+    },
+    "DoctorApplication": {
+      "title": "Doctor Signup Application",
+      "description": "Onboarding request submitted by a pediatrician at /doctor-signup for Super Admin approval.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "name": { "type": "string", "maxLength": 120 },
+        "bmdcReg": { "type": "string", "maxLength": 40 },
+        "credentials": { "type": "string", "maxLength": 120 },
+        "specialty": { "type": "string", "maxLength": 80 },
+        "specialtyId": { "type": "string", "maxLength": 40 },
+        "experienceYears": { "type": "number" },
+        "feeBdt": { "type": "number" },
+        "hospital": { "type": "string", "maxLength": 160 },
+        "gender": { "type": "string", "maxLength": 20, "pattern": "^(female|male|other)$" },
+        "languages": { "type": "array", "items": { "type": "string", "maxLength": 40 } },
+        "bio": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "maxLength": 20, "pattern": "^(pending|approved|rejected)$" },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "name", "bmdcReg", "credentials", "specialty", "specialtyId", "feeBdt", "status", "createdAt"]
     },
     "ChildProfile": {
       "title": "Child Profile",
@@ -97,9 +167,21 @@
     }
   },
   "firestore": {
+    "/users/{userId}": {
+      "schema": "UserAccount",
+      "description": "Registered parent, doctor, and super admin records for analytics and role tracking."
+    },
+    "/siteContent/{pageId}": {
+      "schema": "SiteContent",
+      "description": "Public read, super-admin write live website CMS content."
+    },
     "/doctors/{doctorId}": {
       "schema": "Doctor",
-      "description": "Public read-only catalog of Dr. Jibo pediatric specialists."
+      "description": "Public read catalog of verified pediatric specialists, editable by Super Admin."
+    },
+    "/doctorApplications/{applicationId}": {
+      "schema": "DoctorApplication",
+      "description": "Pediatrician signup applications submitted for Super Admin review."
     },
     "/children/{childId}": {
       "schema": "ChildProfile",
@@ -107,7 +189,7 @@
     },
     "/appointments/{appointmentId}": {
       "schema": "Appointment",
-      "description": "Private appointment bookings owned by the signed-in parent."
+      "description": "Appointment bookings owned by the parent and readable by Super Admin for analytics."
     },
     "/aiMessages/{messageId}": {
       "schema": "AiMessage",
