@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "Doctor": {
+      "title": "Pediatric Doctor",
+      "description": "Public directory record for a verified pediatric specialist on Dr. Jibo.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "credentials": { "type": "string", "maxLength": 120 },
+        "specialty": { "type": "string", "maxLength": 80 },
+        "specialtyId": { "type": "string", "maxLength": 40 },
+        "experienceYears": { "type": "number" },
+        "feeBdt": { "type": "number" },
+        "rating": { "type": "number" },
+        "reviewsCount": { "type": "number" },
+        "languages": { "type": "array", "items": { "type": "string", "maxLength": 40 } },
+        "hospital": { "type": "string", "maxLength": 160 },
+        "availableToday": { "type": "boolean" },
+        "videoReady": { "type": "boolean" },
+        "nextSlot": { "type": "string", "maxLength": 60 },
+        "photo": { "type": "string", "maxLength": 200 },
+        "bio": { "type": "string", "maxLength": 600 }
+      },
+      "required": ["id", "name", "specialty", "specialtyId", "feeBdt", "availableToday", "videoReady"]
+    },
+    "ChildProfile": {
+      "title": "Child Profile",
+      "description": "A parent-owned child health profile used for appointments and age-appropriate AI guidance.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "ageLabel": { "type": "string", "maxLength": 40 },
+        "ageGroup": { "type": "string", "maxLength": 30 },
+        "bloodGroup": { "type": "string", "maxLength": 10 },
+        "allergies": { "type": "string", "maxLength": 300 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "name", "ageLabel", "ageGroup", "createdAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "A scheduled online video or in-clinic pediatric consultation booked by a parent.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "doctorId": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9-]+$" },
+        "doctorName": { "type": "string", "maxLength": 120 },
+        "doctorSpecialty": { "type": "string", "maxLength": 80 },
+        "doctorPhoto": { "type": "string", "maxLength": 200 },
+        "childName": { "type": "string", "maxLength": 100 },
+        "childAge": { "type": "string", "maxLength": 40 },
+        "childWeight": { "type": "string", "maxLength": 30 },
+        "parentEmail": { "type": "string", "maxLength": 160 },
+        "visitType": { "type": "string", "maxLength": 20, "pattern": "^(video|clinic)$" },
+        "date": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "timeSlot": { "type": "string", "maxLength": 20 },
+        "reason": { "type": "string", "maxLength": 600 },
+        "feeBdt": { "type": "number" },
+        "status": { "type": "string", "maxLength": 20, "pattern": "^(confirmed|completed|cancelled)$" },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "doctorId", "doctorName", "childName", "childAge", "visitType", "date", "timeSlot", "reason", "status", "createdAt"]
+    },
+    "AiMessage": {
+      "title": "AI Assistant Message",
+      "description": "Parent-owned conversation entry with the Jibo AI Pediatric Helper.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "maxLength": 20, "pattern": "^(user|assistant)$" },
+        "text": { "type": "string", "maxLength": 4000 },
+        "ageGroup": { "type": "string", "maxLength": 30 },
+        "urgency": { "type": "string", "maxLength": 20, "pattern": "^(routine|soon|urgent)$" },
+        "suggestedDoctorIds": { "type": "array", "items": { "type": "string", "maxLength": 64 } },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "role", "text", "createdAt"]
+    },
+    "CallSession": {
+      "title": "Video Call Session",
+      "description": "Parent-owned consultation call record and post-visit notes.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "appointmentId": { "type": "string", "maxLength": 128 },
+        "doctorId": { "type": "string", "maxLength": 64 },
+        "doctorName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "maxLength": 20, "pattern": "^(waiting|active|ended)$" },
+        "durationSeconds": { "type": "number" },
+        "summaryNote": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "doctorId", "doctorName", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/doctors/{doctorId}": {
+      "schema": "Doctor",
+      "description": "Public read-only catalog of Dr. Jibo pediatric specialists."
+    },
+    "/children/{childId}": {
+      "schema": "ChildProfile",
+      "description": "Private child health profiles owned by the signed-in parent."
+    },
+    "/appointments/{appointmentId}": {
+      "schema": "Appointment",
+      "description": "Private appointment bookings owned by the signed-in parent."
+    },
+    "/aiMessages/{messageId}": {
+      "schema": "AiMessage",
+      "description": "Private Jibo AI Assistant chat history owned by the signed-in parent."
+    },
+    "/callSessions/{sessionId}": {
+      "schema": "CallSession",
+      "description": "Private video consultation room logs owned by the signed-in parent."
+    }
+  }
+}

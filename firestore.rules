@@ -1,0 +1,365 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model (Dr. Jibo Pediatric Telehealth Platform)
+    // ===============================================================
+    //
+    // Note on dates/timestamps: The client SDK persists `createdAt` as an
+    // ISO 8601 string (`new Date().toISOString()`) and `date` as a
+    // `YYYY-MM-DD` string per firebase-blueprint.json. Regex checks enforce
+    // format and month/day bounds only (not leap years, 30-day months, or
+    // server-clock `request.time` recency). Consider migrating `createdAt`
+    // to Firestore `timestamp` (`request.time`) in a future hardening pass.
+    //
+    // Note on doctor catalog / fee verification: `/doctors` is currently
+    // served from static `src/data/doctors.js` and not yet seeded in
+    // Firestore, so rules do not call `exists(/doctors/{doctorId})` or
+    // verify `feeBdt` against the catalog document yet. Seed `/doctors` in
+    // Firestore (or move booking creation server-side) before enforcing
+    // catalog-backed `doctorId`/`feeBdt` checks.
+    //
+    // Collection: /doctors/{doctorId}
+    // Access: Public read-only catalog (contains no PII). All client writes denied.
+    // Fields: id, name, credentials, specialty, specialtyId, experienceYears,
+    //         feeBdt, rating, reviewsCount, languages, hospital, availableToday,
+    //         videoReady, nextSlot, photo, bio
+    //
+    // Collection: /children/{childId}
+    // Access: Private, parent-owned (`ownerId == request.auth.uid`).
+    // Fields:
+    //   - ownerId: string (required, immutable, == request.auth.uid, max 128)
+    //   - name: string (required, non-blank, 1..100)
+    //   - ageLabel: string (required, non-blank, 1..40)
+    //   - ageGroup: string (required, 'infant' | 'toddler' | 'preschool' | 'school' | 'teen')
+    //   - bloodGroup: string (optional, 0..10)
+    //   - allergies: string (optional, 0..300)
+    //   - notes: string (optional, 0..500)
+    //   - createdAt: string (required, immutable, ISO 8601, 1..40)
+    //
+    // Collection: /appointments/{appointmentId}
+    // Access: Private, parent-owned (`ownerId == request.auth.uid`).
+    //   - Create enforces status == 'confirmed' and verified auth token email
+    //     when `parentEmail` is non-empty.
+    //   - Update allows owner only to transition status: 'confirmed' -> 'cancelled'.
+    //   - Delete denied to preserve visit history integrity.
+    // Fields:
+    //   - ownerId: string (required, immutable, == request.auth.uid, max 128)
+    //   - doctorId: string (required, immutable, ^[a-z0-9-]+$, 1..64)
+    //   - doctorName: string (required, immutable, non-blank, 1..120)
+    //   - doctorSpecialty: string (optional, immutable, 0..80)
+    //   - doctorPhoto: string (optional, immutable, 0..200, '' or local /images/...)
+    //   - childName: string (required, immutable, non-blank, 1..100)
+    //   - childAge: string (required, immutable, non-blank, 1..40)
+    //   - childWeight: string (optional, immutable, 0..30)
+    //   - parentEmail: string (optional, immutable, 0..160, '' or valid email matching verified token on create)
+    //   - visitType: string (required, immutable, 'video' | 'clinic')
+    //   - date: string (required, immutable, YYYY-MM-DD)
+    //   - timeSlot: string (required, immutable, non-blank, 1..20)
+    //   - reason: string (required, immutable, non-blank, 1..600)
+    //   - feeBdt: number (optional, immutable, 0..1000000)
+    //   - status: string (required, 'confirmed' | 'completed' | 'cancelled')
+    //   - createdAt: string (required, immutable, ISO 8601, 1..40)
+    //
+    // Collection: /aiMessages/{messageId}
+    // Access: Private, parent-owned (`ownerId == request.auth.uid`).
+    //   - Read and create only; update and delete denied.
+    // Fields:
+    //   - ownerId: string (required, == request.auth.uid, max 128)
+    //   - role: string (required, 'user' | 'assistant')
+    //   - text: string (required, non-blank, 1..4000)
+    //   - ageGroup: string (optional, '' or 'infant' | 'toddler' | 'preschool' | 'school' | 'teen')
+    //   - urgency: string (optional, 'routine' | 'soon' | 'urgent')
+    //   - suggestedDoctorIds: list<string> (optional, size <= 5, valid doctor IDs)
+    //   - createdAt: string (required, ISO 8601, 1..40)
+    //
+    // Collection: /callSessions/{sessionId}
+    // Access: Private, parent-owned (`ownerId == request.auth.uid`).
+    //   - Read and create only (`status == 'ended'` on create); update and delete denied.
+    // Fields:
+    //   - ownerId: string (required, == request.auth.uid, max 128)
+    //   - appointmentId: string (optional, 0..128, '' or owner's video appointment ID matching doctorId)
+    //   - doctorId: string (required, ^[a-z0-9-]+$, 1..64)
+    //   - doctorName: string (required, non-blank, 1..120)
+    //   - status: string (required, 'waiting' | 'active' | 'ended'; create enforces 'ended')
+    //   - durationSeconds: number (optional, 0..86400)
+    //   - summaryNote: string (optional, 0..1000)
+    //   - createdAt: string (required, ISO 8601, 1..40)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() &&
+        resource.data.get('ownerId', '') == request.auth.uid;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isRequiredString(data, field, maxLen) {
+      return data[field] is string &&
+        data[field].size() > 0 &&
+        data[field].size() <= maxLen &&
+        data[field].trim().size() > 0;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isNonNegativeNumber(val, maxVal) {
+      return (val is int || val is float) &&
+        val >= 0 &&
+        val <= maxVal;
+    }
+
+    function isValidDoctorId(id) {
+      return id is string &&
+        id.size() > 0 &&
+        id.size() <= 64 &&
+        id.matches('^[a-z0-9-]+$');
+    }
+
+    function isValidAgeGroup(ageGroup) {
+      return ageGroup is string &&
+        ageGroup in ['infant', 'toddler', 'preschool', 'school', 'teen'];
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.size() == 10 &&
+        dateStr.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    function isValidIsoTimestamp(ts) {
+      return ts is string &&
+        ts.size() > 0 &&
+        ts.size() <= 40 &&
+        ts.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})?$');
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() > 0 &&
+        email.size() <= 160 &&
+        email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$');
+    }
+
+    function isValidPhotoPath(photo) {
+      return photo is string &&
+        photo.size() <= 200 &&
+        (photo == '' ||
+         photo.matches('^/images/[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)*$'));
+    }
+
+    function isValidSuggestedDoctorIds(ids) {
+      return ids is list &&
+        ids.size() <= 5 &&
+        (ids.size() < 1 || isValidDoctorId(ids[0])) &&
+        (ids.size() < 2 || isValidDoctorId(ids[1])) &&
+        (ids.size() < 3 || isValidDoctorId(ids[2])) &&
+        (ids.size() < 4 || isValidDoctorId(ids[3])) &&
+        (ids.size() < 5 || isValidDoctorId(ids[4]));
+    }
+
+    function matchesOwnedVideoAppointment(apptPath, doctorId) {
+      let appt = get(apptPath).data;
+      return appt.get('ownerId', '') == request.auth.uid &&
+        appt.get('doctorId', '') == doctorId &&
+        appt.get('visitType', '') == 'video';
+    }
+
+    function isValidOwnerAppointmentRef(data) {
+      return !('appointmentId' in data) ||
+        (data.appointmentId is string &&
+         data.appointmentId.size() <= 128 &&
+         (data.appointmentId == '' ||
+          (data.appointmentId.matches('^[a-zA-Z0-9_-]+$') &&
+           exists(/databases/$(database)/documents/appointments/$(data.appointmentId)) &&
+           matchesOwnedVideoAppointment(
+             /databases/$(database)/documents/appointments/$(data.appointmentId),
+             data.doctorId
+           ))));
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidChildProfile(data) {
+      return hasOnlyAllowedFields(data, [
+          'ownerId', 'name', 'ageLabel', 'ageGroup',
+          'bloodGroup', 'allergies', 'notes', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'ownerId', 'name', 'ageLabel', 'ageGroup', 'createdAt'
+        ]) &&
+        isRequiredString(data, 'ownerId', 128) &&
+        isRequiredString(data, 'name', 100) &&
+        isRequiredString(data, 'ageLabel', 40) &&
+        isValidAgeGroup(data.ageGroup) &&
+        isOptionalString(data, 'bloodGroup', 10) &&
+        isOptionalString(data, 'allergies', 300) &&
+        isOptionalString(data, 'notes', 500) &&
+        isValidIsoTimestamp(data.createdAt);
+    }
+
+    function isValidAppointment(data) {
+      return hasOnlyAllowedFields(data, [
+          'ownerId', 'doctorId', 'doctorName', 'doctorSpecialty', 'doctorPhoto',
+          'childName', 'childAge', 'childWeight', 'parentEmail',
+          'visitType', 'date', 'timeSlot', 'reason', 'feeBdt', 'status', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'ownerId', 'doctorId', 'doctorName', 'childName', 'childAge',
+          'visitType', 'date', 'timeSlot', 'reason', 'status', 'createdAt'
+        ]) &&
+        isRequiredString(data, 'ownerId', 128) &&
+        isValidDoctorId(data.doctorId) &&
+        isRequiredString(data, 'doctorName', 120) &&
+        isOptionalString(data, 'doctorSpecialty', 80) &&
+        (!('doctorPhoto' in data) || isValidPhotoPath(data.doctorPhoto)) &&
+        isRequiredString(data, 'childName', 100) &&
+        isRequiredString(data, 'childAge', 40) &&
+        isOptionalString(data, 'childWeight', 30) &&
+        (!('parentEmail' in data) ||
+          (data.parentEmail is string &&
+           data.parentEmail.size() <= 160 &&
+           (data.parentEmail == '' || isValidEmail(data.parentEmail)))) &&
+        data.visitType is string &&
+        data.visitType in ['video', 'clinic'] &&
+        isValidDateString(data.date) &&
+        isRequiredString(data, 'timeSlot', 20) &&
+        isRequiredString(data, 'reason', 600) &&
+        (!('feeBdt' in data) || isNonNegativeNumber(data.feeBdt, 1000000)) &&
+        data.status is string &&
+        data.status in ['confirmed', 'completed', 'cancelled'] &&
+        isValidIsoTimestamp(data.createdAt);
+    }
+
+    function isValidAiMessage(data) {
+      return hasOnlyAllowedFields(data, [
+          'ownerId', 'role', 'text', 'ageGroup',
+          'urgency', 'suggestedDoctorIds', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['ownerId', 'role', 'text', 'createdAt']) &&
+        isRequiredString(data, 'ownerId', 128) &&
+        data.role is string &&
+        data.role in ['user', 'assistant'] &&
+        isRequiredString(data, 'text', 4000) &&
+        (!('ageGroup' in data) ||
+          data.ageGroup == '' ||
+          isValidAgeGroup(data.ageGroup)) &&
+        (!('urgency' in data) ||
+          (data.urgency is string && data.urgency in ['routine', 'soon', 'urgent'])) &&
+        (!('suggestedDoctorIds' in data) ||
+          isValidSuggestedDoctorIds(data.suggestedDoctorIds)) &&
+        isValidIsoTimestamp(data.createdAt);
+    }
+
+    function isValidCallSession(data) {
+      return hasOnlyAllowedFields(data, [
+          'ownerId', 'appointmentId', 'doctorId', 'doctorName',
+          'status', 'durationSeconds', 'summaryNote', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'ownerId', 'doctorId', 'doctorName', 'status', 'createdAt'
+        ]) &&
+        isRequiredString(data, 'ownerId', 128) &&
+        isValidDoctorId(data.doctorId) &&
+        isValidOwnerAppointmentRef(data) &&
+        isRequiredString(data, 'doctorName', 120) &&
+        data.status is string &&
+        data.status in ['waiting', 'active', 'ended'] &&
+        (!('durationSeconds' in data) || isNonNegativeNumber(data.durationSeconds, 86400)) &&
+        isOptionalString(data, 'summaryNote', 1000) &&
+        isValidIsoTimestamp(data.createdAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Public read-only pediatric specialist directory (no PII).
+    match /doctors/{doctorId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Private parent-owned child health profiles.
+    match /children/{childId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() &&
+        isValidChildProfile(request.resource.data) &&
+        request.resource.data.ownerId == request.auth.uid;
+      allow update: if isDocOwner() &&
+        isValidChildProfile(request.resource.data) &&
+        areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+      allow delete: if isDocOwner();
+    }
+
+    // Private parent-owned appointment bookings.
+    match /appointments/{appointmentId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() &&
+        isValidAppointment(request.resource.data) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.status == 'confirmed' &&
+        (!('parentEmail' in request.resource.data) ||
+          request.resource.data.parentEmail == '' ||
+          (request.auth.token.get('email_verified', false) == true &&
+           ('email' in request.auth.token) &&
+           request.resource.data.parentEmail == request.auth.token.email));
+      allow update: if isDocOwner() &&
+        isValidAppointment(request.resource.data) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+        resource.data.get('status', '') == 'confirmed' &&
+        request.resource.data.status == 'cancelled';
+      allow delete: if false;
+    }
+
+    // Private parent-owned Jibo AI pediatric assistant messages (append-only).
+    match /aiMessages/{messageId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() &&
+        isValidAiMessage(request.resource.data) &&
+        request.resource.data.ownerId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Private parent-owned video consultation call logs (append-only).
+    match /callSessions/{sessionId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() &&
+        isValidCallSession(request.resource.data) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.status == 'ended';
+      allow update, delete: if false;
+    }
+
+    // Default deny catch-all.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

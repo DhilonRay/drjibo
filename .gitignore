@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Build output
+dist/
+build/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+firebase-applet-config.json
+
+# Vercel & logs
+.vercel/
+*.log
+npm-debug.log*
+
+# Editor & OS
+.DS_Store
+.vscode/
+.idea/
+coverage/
+
+# VM home directory dotfiles (never commit)
+.android/
+.bash_logout
+.bashrc
+.cache/
+.config/
+.gemini/
+.gitconfig
+.gradle/
+.local/
+.npm/
+.profile
+upload/
+

@@ -1,0 +1,152 @@
+import React, { useState } from 'react';
+import { CheckCircle2, ExternalLink, Stethoscope } from 'lucide-react';
+import { getStandaloneUrl, isEmbeddedFrame } from '../lib/firebase.js';
+
+export default function LoginPage({ user, isFirebaseConfigured, onGoogleSignIn, onNavigate }) {
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [showOpenLink, setShowOpenLink] = useState(() => isEmbeddedFrame());
+
+  const handleSignIn = async () => {
+    setErrorMsg('');
+    setLoading(true);
+    try {
+      await onGoogleSignIn();
+      onNavigate('appointments');
+    } catch (err) {
+      const code = err?.code || '';
+      if (code === 'app/firebase-not-configured' || err?.message === 'FIREBASE_NOT_CONFIGURED') {
+        setErrorMsg(
+          'Online sign-in is awaiting project configuration. Once your cloud sign-in settings are added, parents can sign in with one tap using Google.'
+        );
+      } else if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request' ||
+        code === 'auth/unauthorized-domain'
+      ) {
+        setShowOpenLink(true);
+        setErrorMsg('Please allow popups or open Dr. Jibo in a full browser tab to complete Google sign-in.');
+      } else {
+        setErrorMsg(err?.message || 'Sign-in could not be completed. Please try again.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <section className="login-shell">
+      <div className="login-visual">
+        <img
+          src="/images/telehealth-login.jpg"
+          alt="A smiling mother holding her toddler during a friendly online video consultation with a pediatrician on a tablet"
+        />
+        <div className="login-visual-overlay">
+          <h2>Calm, trusted pediatric care from your living room</h2>
+          <p>
+            Save your children’s health profiles, keep every doctor booking in one timeline, and join secure online
+            video visits whenever you need reassurance.
+          </p>
+        </div>
+      </div>
+
+      <div className="login-panel">
+        <div className="login-card">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+            <span className="brand-mark" aria-hidden="true">
+              <Stethoscope size={20} />
+            </span>
+            <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.25rem', fontWeight: 700 }}>
+              Dr. Jibo
+            </span>
+          </div>
+
+          <div>
+            <h1>{user ? 'You’re signed in' : 'Welcome back, parent'}</h1>
+            <p style={{ color: 'var(--ink-secondary)', marginTop: '0.35rem', fontSize: '0.94rem' }}>
+              {user
+                ? `Signed in as ${user.displayName || user.email}.`
+                : 'Sign in quickly with your Google account to manage appointments and child profiles.'}
+            </p>
+          </div>
+
+          {user ? (
+            <button type="button" className="btn btn-primary btn-lg" onClick={() => onNavigate('appointments')}>
+              Go to My Visits
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="google-btn"
+                onClick={handleSignIn}
+                disabled={loading}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                  />
+                </svg>
+                <span>{loading ? 'Signing in...' : 'Continue with Google'}</span>
+              </button>
+
+              {!isFirebaseConfigured && (
+                <div className="notice-banner notice-warn" style={{ fontSize: '0.84rem' }}>
+                  Preview mode active: connect your Firebase environment settings to turn on live parent sign-in and
+                  cloud syncing.
+                </div>
+              )}
+
+              {errorMsg && (
+                <div className="notice-banner notice-urgent" role="alert" style={{ fontSize: '0.85rem' }}>
+                  {errorMsg}
+                </div>
+              )}
+
+              {showOpenLink && isFirebaseConfigured && (
+                <a
+                  href={getStandaloneUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-secondary"
+                >
+                  <ExternalLink size={16} aria-hidden="true" />
+                  <span>Open in Browser to Sign In</span>
+                </a>
+              )}
+            </>
+          )}
+
+          <ul className="login-benefits">
+            <li>
+              <CheckCircle2 size={16} color="#217A4D" aria-hidden="true" />
+              One-tap appointment booking & reschedule reminders
+            </li>
+            <li>
+              <CheckCircle2 size={16} color="#217A4D" aria-hidden="true" />
+              Saved child ages, blood groups, and allergy notes
+            </li>
+            <li>
+              <CheckCircle2 size={16} color="#217A4D" aria-hidden="true" />
+              Private AI helper chat history across visits
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  );
+}
