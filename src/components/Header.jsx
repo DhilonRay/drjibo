@@ -9,7 +9,7 @@ const BASE_NAV_ITEMS = [
   { id: 'appointments', label: 'My Visits' },
 ];
 
-export default function Header({ currentPage, onNavigate, user, isSuperAdmin, onSignOut }) {
+export default function Header({ currentPage, onNavigate, user, isSuperAdmin, siteContent, onSignOut }) {
   const headerRef = useRef(null);
   const innerRef = useRef(null);
   const menuRef = useRef(null);
@@ -106,13 +106,23 @@ export default function Header({ currentPage, onNavigate, user, isSuperAdmin, on
             handleNavClick('home');
           }}
         >
-          <span className="brand-mark" aria-hidden="true">
-            <Stethoscope size={21} />
-          </span>
-          <span>
-            Dr. Jibo
-            <span className="brand-text-sub">Kids Care</span>
-          </span>
+          {siteContent?.logoUrl ? (
+            <img
+              src={siteContent.logoUrl}
+              alt="Dr. Jibo"
+              style={{ maxHeight: 40, maxWidth: 165, width: 'auto', objectFit: 'contain', borderRadius: 6 }}
+            />
+          ) : (
+            <>
+              <span className="brand-mark" aria-hidden="true">
+                <Stethoscope size={21} />
+              </span>
+              <span>
+                Dr. Jibo
+                <span className="brand-text-sub">Kids Care</span>
+              </span>
+            </>
+          )}
         </a>
 
         <nav className="site-nav" aria-label="Primary">

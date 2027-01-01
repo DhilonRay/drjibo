@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { CheckCircle2, ExternalLink, Stethoscope, ArrowRight } from 'lucide-react';
 import { getStandaloneUrl, isEmbeddedFrame } from '../lib/firebase.js';
 
-export default function LoginPage({ user, isFirebaseConfigured, onGoogleSignIn, onNavigate }) {
+export default function LoginPage({ user, siteContent, isFirebaseConfigured, onGoogleSignIn, onNavigate }) {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [showOpenLink, setShowOpenLink] = useState(() => isEmbeddedFrame());
@@ -54,12 +54,22 @@ export default function LoginPage({ user, isFirebaseConfigured, onGoogleSignIn, 
       <div className="login-panel">
         <div className="login-card">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <span className="brand-mark" aria-hidden="true">
-              <Stethoscope size={20} />
-            </span>
-            <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.25rem', fontWeight: 700 }}>
-              Dr. Jibo
-            </span>
+            {siteContent?.logoUrl ? (
+              <img
+                src={siteContent.logoUrl}
+                alt="Dr. Jibo"
+                style={{ maxHeight: 40, maxWidth: 165, width: 'auto', objectFit: 'contain', borderRadius: 6 }}
+              />
+            ) : (
+              <>
+                <span className="brand-mark" aria-hidden="true">
+                  <Stethoscope size={20} />
+                </span>
+                <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.25rem', fontWeight: 700 }}>
+                  Dr. Jibo
+                </span>
+              </>
+            )}
           </div>
 
           <div>

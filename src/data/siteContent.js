@@ -1,4 +1,5 @@
 export const DEFAULT_SITE_CONTENT = {
+  logoUrl: '',
   announcementEnabled: false,
   announcementText: 'Evening pediatric video visits are open daily until 11:00 PM BST.',
   heroEyebrow: 'Pediatric Telehealth for Modern Families',
@@ -8,7 +9,7 @@ export const DEFAULT_SITE_CONTENT = {
   primaryCtaLabel: 'Book a Doctor',
   secondaryCtaLabel: 'Ask AI Helper',
   stats: [
-    { value: '5+', label: 'Pediatric specialties' },
+    { value: '10+', label: 'Pediatric specialists' },
     { value: '15 min', label: 'Avg. video wait' },
     { value: '4.9 / 5', label: 'Parent rating' },
   ],

@@ -287,6 +287,7 @@ export default function App() {
         onNavigate={navigate}
         user={user}
         isSuperAdmin={isSuperAdmin}
+        siteContent={siteContent}
         onSignOut={handleSignOut}
       />
 
@@ -330,6 +331,7 @@ export default function App() {
           <AppointmentsPage
             user={user}
             isFirebaseConfigured={isFirebaseConfigured}
+            doctors={doctors}
             appointments={appointments}
             childrenProfiles={childrenProfiles}
             onCancelAppointment={handleCancelAppointment}
@@ -343,6 +345,7 @@ export default function App() {
         {page === 'login' && (
           <LoginPage
             user={user}
+            siteContent={siteContent}
             isFirebaseConfigured={isFirebaseConfigured}
             onGoogleSignIn={handleSignInWithRole}
             onNavigate={navigate}
@@ -352,6 +355,7 @@ export default function App() {
         {page === 'doctor-signup' && (
           <DoctorSignupPage
             user={user}
+            siteContent={siteContent}
             isFirebaseConfigured={isFirebaseConfigured}
             onGoogleSignIn={handleSignInWithRole}
             onNavigate={navigate}

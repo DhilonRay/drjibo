@@ -17,6 +17,7 @@ import {
   ArrowUp,
   ArrowDown,
   RefreshCw,
+  Upload,
 } from 'lucide-react';
 import { DOCTORS, SPECIALTIES } from '../data/doctors.js';
 import { DEFAULT_SITE_CONTENT } from '../data/siteContent.js';
@@ -28,6 +29,7 @@ import {
   updateDoctorApplicationStatus,
   promoteUserRole,
 } from '../lib/firebase.js';
+import { processDoctorPhoto, processLogoImage } from '../lib/imageUpload.js';
 
 function getLastSixMonths() {
   const result = [];
@@ -343,15 +345,43 @@ export default function AdminPage({
     }
   };
 
+  const handleLogoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await processLogoImage(file);
+      setDraft((prev) => ({ ...prev, logoUrl: dataUrl }));
+      showToast('info', 'Logo ready! Click "Publish Website Changes" below to save it live.');
+    } catch (err) {
+      showToast('urgent', err?.message || 'Could not load logo image.');
+    }
+  };
+
+  const handleDoctorPhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await processDoctorPhoto(file);
+      setEditingDoc((prev) => ({ ...prev, photo: dataUrl }));
+      showToast('info', 'Doctor photo uploaded! Click "Save Doctor" to apply.');
+    } catch (err) {
+      showToast('urgent', err?.message || 'Could not load doctor photo.');
+    }
+  };
+
   const handleSeedDoctors = async () => {
     setSavingDoc(true);
     try {
       if (isFirebaseConfigured) {
         await Promise.all(DOCTORS.map((d) => upsertDoctor(d)));
+      } else {
+        onDoctorsUpdated?.(DOCTORS);
       }
-      showToast('success', 'Seeded default pediatric specialists into database.');
+      showToast('success', `Synced all ${DOCTORS.length} demo pediatric specialists to your website!`);
     } catch (err) {
-      showToast('urgent', err?.message || 'Could not seed doctors.');
+      showToast('urgent', err?.message || 'Could not sync demo doctors.');
     } finally {
       setSavingDoc(false);
     }
@@ -383,7 +413,7 @@ export default function AdminPage({
           videoReady: true,
           nextSlot: 'Today, 5:00 PM',
           slots: ['10:00 AM', '12:00 PM', '5:00 PM', '7:30 PM'],
-          photo: '/images/doc-anika.jpg',
+          photo: appItem.photo || '/images/doc-anika.jpg',
           bio: appItem.bio || '',
           bmdcReg: appItem.bmdcReg || '',
           ownerId: appItem.ownerId || appItem.id,
@@ -565,6 +595,52 @@ export default function AdminPage({
           {tab === 'cms' && (
             <form className="form-stack" style={{ gap: '1.4rem' }} onSubmit={handleSaveCms}>
               <div className="admin-panel-card form-stack">
+                <div>
+                  <h2 style={{ fontSize: '1.15rem' }}>Brand Logo</h2>
+                  <p style={{ fontSize: '0.85rem', color: 'var(--ink-secondary)', marginTop: '0.2rem' }}>
+                    Upload your own logo as JPG, PNG, JPEG, WebP, SVG, GIF, or any image format. It updates your
+                    Header, Footer, Login, and Doctor Sign Up pages immediately after publishing.
+                  </p>
+                </div>
+
+                <div className="upload-box">
+                  <div className="upload-preview-logo">
+                    {draft.logoUrl ? (
+                      <img src={draft.logoUrl} alt="Current website logo" />
+                    ) : (
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700 }}>
+                        <span className="brand-mark" style={{ width: 32, height: 32 }} aria-hidden="true">
+                          <Stethoscope size={17} />
+                        </span>
+                        <span>Dr. Jibo</span>
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <label className="btn btn-primary btn-sm" style={{ cursor: 'pointer' }}>
+                      <Upload size={15} aria-hidden="true" />
+                      <span>{draft.logoUrl ? 'Replace Logo' : 'Upload Logo'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="visually-hidden"
+                        onChange={handleLogoUpload}
+                      />
+                    </label>
+                    {draft.logoUrl && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => setDraft((prev) => ({ ...prev, logoUrl: '' }))}
+                      >
+                        <Trash2 size={14} aria-hidden="true" /> Reset Default
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="admin-panel-card form-stack">
                 <h2 style={{ fontSize: '1.15rem' }}>Top Announcement Banner</h2>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontWeight: 600 }}>
                   <input
@@ -742,11 +818,9 @@ export default function AdminPage({
                   Add, edit, or remove pediatric specialists shown across Dr. Jibo.
                 </p>
                 <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
-                  {isFirebaseConfigured && doctors.length === DOCTORS.length && (
-                    <button type="button" className="btn btn-soft btn-sm" onClick={handleSeedDoctors} disabled={savingDoc}>
-                      Sync Default 5 Doctors to DB
-                    </button>
-                  )}
+                  <button type="button" className="btn btn-soft btn-sm" onClick={handleSeedDoctors} disabled={savingDoc}>
+                    Sync {DOCTORS.length} Demo Doctors to DB
+                  </button>
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => setEditingDoc({ ...EMPTY_DOCTOR })}>
                     <Plus size={15} aria-hidden="true" /> Add Doctor
                   </button>
@@ -756,20 +830,47 @@ export default function AdminPage({
               {editingDoc && (
                 <form className="admin-panel-card form-stack" onSubmit={handleSaveDoctor}>
                   <h2 style={{ fontSize: '1.15rem' }}>{editingDoc.id ? `Edit ${editingDoc.name}` : 'Add New Pediatrician'}</h2>
+                  <div className="upload-box">
+                    <div className="upload-preview-avatar">
+                      {editingDoc.photo ? (
+                        <img src={editingDoc.photo} alt="Doctor portrait preview" />
+                      ) : (
+                        <Stethoscope size={24} color="#0D7377" aria-hidden="true" />
+                      )}
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <strong style={{ display: 'block', fontSize: '0.92rem' }}>Doctor photo</strong>
+                      <span style={{ display: 'block', fontSize: '0.8rem', color: 'var(--ink-muted)', marginBottom: '0.45rem' }}>
+                        Upload JPG, PNG, JPEG, WebP, or any image format
+                      </span>
+                      <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                        <label className="btn btn-soft btn-sm" style={{ cursor: 'pointer' }}>
+                          <Upload size={14} aria-hidden="true" />
+                          <span>Upload Photo</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="visually-hidden"
+                            onChange={handleDoctorPhotoUpload}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  </div>
                   <div className="form-grid-2">
                     <div className="field">
                       <label>Full name *</label>
-                      <input required value={editingDoc.name} onChange={(e) => setEditingDoc({ ...editingDoc, name: e.target.value })} placeholder="Dr. Farhana Yasmin" />
+                      <input required maxLength={120} value={editingDoc.name} onChange={(e) => setEditingDoc({ ...editingDoc, name: e.target.value })} placeholder="Dr. Farhana Yasmin" />
                     </div>
                     <div className="field">
                       <label>Credentials *</label>
-                      <input required value={editingDoc.credentials} onChange={(e) => setEditingDoc({ ...editingDoc, credentials: e.target.value })} />
+                      <input required maxLength={120} value={editingDoc.credentials} onChange={(e) => setEditingDoc({ ...editingDoc, credentials: e.target.value })} />
                     </div>
                   </div>
                   <div className="form-grid-3">
                     <div className="field">
                       <label>Specialty label *</label>
-                      <input required value={editingDoc.specialty} onChange={(e) => setEditingDoc({ ...editingDoc, specialty: e.target.value })} />
+                      <input required maxLength={80} value={editingDoc.specialty} onChange={(e) => setEditingDoc({ ...editingDoc, specialty: e.target.value })} />
                     </div>
                     <div className="field">
                       <label>Category</label>
@@ -788,18 +889,14 @@ export default function AdminPage({
                       </select>
                     </div>
                   </div>
-                  <div className="form-grid-3">
+                  <div className="form-grid-2">
                     <div className="field">
                       <label>Consultation fee (৳)</label>
-                      <input type="number" min="0" value={editingDoc.feeBdt} onChange={(e) => setEditingDoc({ ...editingDoc, feeBdt: Number(e.target.value) })} />
+                      <input type="number" min="0" max="1000000" value={editingDoc.feeBdt} onChange={(e) => setEditingDoc({ ...editingDoc, feeBdt: Number(e.target.value) })} />
                     </div>
                     <div className="field">
                       <label>Experience (years)</label>
-                      <input type="number" min="0" value={editingDoc.experienceYears} onChange={(e) => setEditingDoc({ ...editingDoc, experienceYears: Number(e.target.value) })} />
-                    </div>
-                    <div className="field">
-                      <label>Photo path</label>
-                      <input value={editingDoc.photo} onChange={(e) => setEditingDoc({ ...editingDoc, photo: e.target.value })} placeholder="/images/doc-anika.jpg" />
+                      <input type="number" min="0" max="80" value={editingDoc.experienceYears} onChange={(e) => setEditingDoc({ ...editingDoc, experienceYears: Number(e.target.value) })} />
                     </div>
                   </div>
                   <div className="form-grid-2">

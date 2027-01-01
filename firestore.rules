@@ -149,9 +149,24 @@ service cloud.firestore {
          url.matches('^https://[a-zA-Z0-9.-]+(:[0-9]+)?/.*$'));
     }
 
+    function isValidUploadedImage(val) {
+      return val is string &&
+        val.size() <= 320000 &&
+        (val == '' ||
+         val.matches('^/images/[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)*$') ||
+         val.matches('^data:image/(jpeg|jpg|png|webp|gif);base64,.*$'));
+    }
+
+    function isValidLogoImage(val) {
+      return isValidUploadedImage(val) ||
+        (val is string &&
+         val.size() <= 320000 &&
+         val.matches('^data:image/svg[+]xml;base64,.*$'));
+    }
+
     function isValidPhotoPath(photo) {
       return photo is string &&
-        photo.size() <= 300 &&
+        photo.size() <= 200 &&
         (photo == '' ||
          photo.matches('^/images/[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)*$'));
     }
@@ -304,6 +319,7 @@ service cloud.firestore {
 
     function isValidSiteContent(data) {
       return hasOnlyAllowedFields(data, [
+          'logoUrl',
           'announcementEnabled', 'announcementText',
           'heroEyebrow', 'heroTitle', 'heroSubtitle',
           'primaryCtaLabel', 'secondaryCtaLabel',
@@ -313,6 +329,7 @@ service cloud.firestore {
           'updatedAt', 'updatedBy'
         ]) &&
         hasRequiredFields(data, ['heroTitle', 'heroSubtitle']) &&
+        (!('logoUrl' in data) || isValidLogoImage(data.logoUrl)) &&
         (!('announcementEnabled' in data) || data.announcementEnabled is bool) &&
         isOptionalString(data, 'announcementText', 240) &&
         isOptionalString(data, 'heroEyebrow', 120) &&
@@ -366,7 +383,7 @@ service cloud.firestore {
         data.videoReady is bool &&
         isOptionalString(data, 'nextSlot', 60) &&
         (!('slots' in data) || isValidShortStringList(data.slots, 10, 24)) &&
-        (!('photo' in data) || isValidPhotoPath(data.photo)) &&
+        (!('photo' in data) || isValidUploadedImage(data.photo)) &&
         isOptionalString(data, 'bio', 600) &&
         isOptionalString(data, 'bmdcReg', 40) &&
         isOptionalString(data, 'ownerId', 128) &&
@@ -377,7 +394,7 @@ service cloud.firestore {
       return hasOnlyAllowedFields(data, [
           'ownerId', 'email', 'name', 'bmdcReg', 'credentials',
           'specialty', 'specialtyId', 'experienceYears', 'feeBdt',
-          'hospital', 'gender', 'languages', 'bio', 'status', 'createdAt'
+          'hospital', 'gender', 'languages', 'photo', 'bio', 'status', 'createdAt'
         ]) &&
         hasRequiredFields(data, [
           'ownerId', 'name', 'bmdcReg', 'credentials',
@@ -398,6 +415,7 @@ service cloud.firestore {
         isOptionalString(data, 'hospital', 160) &&
         (!('gender' in data) || (data.gender is string && data.gender in ['female', 'male', 'other'])) &&
         (!('languages' in data) || isValidShortStringList(data.languages, 10, 40)) &&
+        (!('photo' in data) || isValidUploadedImage(data.photo)) &&
         isOptionalString(data, 'bio', 600) &&
         data.status is string &&
         data.status in ['pending', 'approved', 'rejected'] &&

@@ -5,6 +5,7 @@ import { AGE_GROUPS, getDoctorById } from '../data/doctors.js';
 export default function AppointmentsPage({
   user,
   isFirebaseConfigured,
+  doctors = [],
   appointments = [],
   childrenProfiles = [],
   onCancelAppointment,
@@ -110,12 +111,12 @@ export default function AppointmentsPage({
             ) : (
               <div className="appointment-list">
                 {appointments.map((appt) => {
-                  const doc = getDoctorById(appt.doctorId);
+                  const doc = doctors.find((d) => d.id === appt.doctorId) || getDoctorById(appt.doctorId);
                   return (
                     <article key={appt.id} className="appointment-card">
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.95rem' }}>
                         <img
-                          src={appt.doctorPhoto || doc.photo}
+                          src={doc.photo || appt.doctorPhoto || '/images/doc-anika.jpg'}
                           alt={appt.doctorName}
                           style={{ width: 58, height: 58, borderRadius: 16, objectFit: 'cover' }}
                         />

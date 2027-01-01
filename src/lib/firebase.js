@@ -21,6 +21,7 @@ import {
   orderBy,
   onSnapshot,
 } from 'firebase/firestore';
+import { isValidImageSrc } from './imageUpload.js';
 
 const envConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
@@ -251,7 +252,7 @@ export async function upsertDoctor(doctor) {
     : ['10:00 AM', '5:00 PM'];
 
   const safePhoto =
-    doctor.photo && /^\/images\/[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)*$/.test(doctor.photo)
+    doctor.photo && isValidImageSrc(doctor.photo)
       ? doctor.photo
       : '/images/doc-anika.jpg';
 
@@ -265,7 +266,7 @@ export async function upsertDoctor(doctor) {
       experienceYears: Number.isFinite(expNum) && expNum >= 0 ? Math.min(80, expNum) : 0,
       feeBdt: Number.isFinite(feeNum) && feeNum >= 0 ? Math.min(1000000, feeNum) : 0,
       rating: Number.isFinite(ratingNum) && ratingNum >= 0 && ratingNum <= 5 ? ratingNum : 4.9,
-      reviewsCount: Number.isFinite(revNum) && revNum >= 0 ? revNum : 0,
+      reviewsCount: Number.isFinite(revNum) && revNum >= 0 ? Math.min(1000000, revNum) : 0,
       availableToday: Boolean(doctor.availableToday),
       videoReady: Boolean(doctor.videoReady),
       createdAt: doctor.createdAt || new Date().toISOString(),
@@ -293,9 +294,11 @@ export async function submitDoctorApplication(payload) {
   const path = `doctorApplications/${auth.currentUser.uid}`;
   const expNum = Number(payload.experienceYears);
   const feeNum = Number(payload.feeBdt);
+  const safePhoto = payload.photo && isValidImageSrc(payload.photo) ? payload.photo : '';
   try {
     await setDoc(doc(db, 'doctorApplications', auth.currentUser.uid), {
       ...payload,
+      photo: safePhoto,
       ownerId: auth.currentUser.uid,
       email: auth.currentUser.emailVerified ? (auth.currentUser.email || '').slice(0, 160) : '',
       languages: (payload.languages || []).map((l) => String(l).trim().slice(0, 40)).filter(Boolean).slice(0, 10),
@@ -371,9 +374,14 @@ export async function createAppointment(payload) {
     throw new Error('AUTH_REQUIRED');
   }
   const path = 'appointments';
+  const safeDocPhoto =
+    payload.doctorPhoto && /^\/images\/[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)*$/.test(payload.doctorPhoto)
+      ? payload.doctorPhoto
+      : '';
   try {
     const docRef = await addDoc(collection(db, path), {
       ...payload,
+      doctorPhoto: safeDocPhoto,
       ownerId: auth.currentUser.uid,
       parentEmail: auth.currentUser.emailVerified ? (auth.currentUser.email || '') : '',
       status: 'confirmed',

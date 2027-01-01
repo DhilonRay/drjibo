@@ -16,12 +16,22 @@ export default function Footer({ onNavigate, siteContent }) {
         <div className="footer-grid">
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.8rem' }}>
-              <span className="brand-mark" aria-hidden="true">
-                <Stethoscope size={20} />
-              </span>
-              <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.28rem', fontWeight: 700, color: '#fff' }}>
-                Dr. Jibo
-              </span>
+              {content.logoUrl ? (
+                <img
+                  src={content.logoUrl}
+                  alt="Dr. Jibo"
+                  style={{ maxHeight: 40, maxWidth: 170, width: 'auto', objectFit: 'contain', borderRadius: 6, background: '#fff', padding: '0.2rem 0.4rem' }}
+                />
+              ) : (
+                <>
+                  <span className="brand-mark" aria-hidden="true">
+                    <Stethoscope size={20} />
+                  </span>
+                  <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.28rem', fontWeight: 700, color: '#fff' }}>
+                    Dr. Jibo
+                  </span>
+                </>
+              )}
             </div>
             <p style={{ maxWidth: '38ch', fontSize: '0.92rem', color: 'rgba(247, 251, 250, 0.78)' }}>
               Warm, dependable pediatric healthcare built for busy parents. Book trusted kids’ doctors, connect over

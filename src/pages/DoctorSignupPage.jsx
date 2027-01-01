@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Stethoscope, ShieldCheck, ArrowRight, ExternalLink } from 'lucide-react';
+import { CheckCircle2, Stethoscope, ShieldCheck, ArrowRight, ExternalLink, Upload, Trash2 } from 'lucide-react';
 import { SPECIALTIES } from '../data/doctors.js';
 import {
   getMyDoctorApplication,
@@ -7,15 +7,18 @@ import {
   isEmbeddedFrame,
   submitDoctorApplication,
 } from '../lib/firebase.js';
+import { processDoctorPhoto } from '../lib/imageUpload.js';
 
 export default function DoctorSignupPage({
   user,
+  siteContent,
   isFirebaseConfigured,
   onGoogleSignIn,
   onNavigate,
 }) {
   const [existingApp, setExistingApp] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [showOpenLink, setShowOpenLink] = useState(() => isEmbeddedFrame());
 
@@ -29,6 +32,7 @@ export default function DoctorSignupPage({
   const [hospital, setHospital] = useState('');
   const [gender, setGender] = useState('female');
   const [languages, setLanguages] = useState('English, Bangla');
+  const [photo, setPhoto] = useState('');
   const [bio, setBio] = useState('');
 
   useEffect(() => {
@@ -41,6 +45,22 @@ export default function DoctorSignupPage({
       });
     }
   }, [user, isFirebaseConfigured]);
+
+  const handlePhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setErrorMsg('');
+    setUploadingPhoto(true);
+    try {
+      const dataUrl = await processDoctorPhoto(file);
+      setPhoto(dataUrl);
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not process image file.');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
 
   const handleGoogle = async () => {
     setErrorMsg('');
@@ -94,6 +114,7 @@ export default function DoctorSignupPage({
           .map((s) => s.trim().slice(0, 40))
           .filter(Boolean)
           .slice(0, 10),
+        photo: photo || '',
         bio: cleanBio.slice(0, 600),
       };
       if (isFirebaseConfigured) {
@@ -120,22 +141,32 @@ export default function DoctorSignupPage({
           </div>
           <h2>Care for more children, from your own schedule</h2>
           <p>
-            Join Dr. Jibo’s verified pediatric network. Offer online video visits or in-clinic bookings, keep your own
-            consultation fees, and reach families across Bangladesh.
+            Join Dr. Jibo’s verified pediatric network. Upload your own profile photo, offer online video visits or
+            in-clinic bookings, and reach families across Bangladesh.
           </p>
         </div>
       </div>
 
       <div className="login-panel" style={{ paddingBlock: '2rem' }}>
-        <div className="login-card" style={{ maxWidth: 500 }}>
+        <div className="login-card" style={{ maxWidth: 520 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-              <span className="brand-mark" aria-hidden="true">
-                <Stethoscope size={20} />
-              </span>
-              <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.22rem', fontWeight: 700 }}>
-                Doctor Sign Up
-              </span>
+              {siteContent?.logoUrl ? (
+                <img
+                  src={siteContent.logoUrl}
+                  alt="Dr. Jibo"
+                  style={{ maxHeight: 38, maxWidth: 150, width: 'auto', objectFit: 'contain', borderRadius: 6 }}
+                />
+              ) : (
+                <>
+                  <span className="brand-mark" aria-hidden="true">
+                    <Stethoscope size={20} />
+                  </span>
+                  <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.22rem', fontWeight: 700 }}>
+                    Doctor Sign Up
+                  </span>
+                </>
+              )}
             </div>
             <button
               type="button"
@@ -148,7 +179,15 @@ export default function DoctorSignupPage({
 
           {existingApp ? (
             <div className="form-stack" style={{ textAlign: 'center', alignItems: 'center', paddingBlock: '1rem' }}>
-              <CheckCircle2 size={50} color="#217A4D" aria-hidden="true" />
+              {existingApp.photo ? (
+                <img
+                  src={existingApp.photo}
+                  alt={existingApp.name}
+                  style={{ width: 76, height: 76, borderRadius: 18, objectFit: 'cover' }}
+                />
+              ) : (
+                <CheckCircle2 size={50} color="#217A4D" aria-hidden="true" />
+              )}
               <h1>Application {existingApp.status}</h1>
               <p style={{ color: 'var(--ink-secondary)' }}>
                 Thank you, <strong>{existingApp.name}</strong> (BMDC #{existingApp.bmdcReg}). Our Super Admin team
@@ -166,7 +205,7 @@ export default function DoctorSignupPage({
               <div>
                 <h1>Join Dr. Jibo as a pediatrician</h1>
                 <p style={{ color: 'var(--ink-secondary)', marginTop: '0.35rem', fontSize: '0.93rem' }}>
-                  First, verify your account with Google, then submit your BMDC registration and specialty details.
+                  First, verify your account with Google, then upload your photo and submit your BMDC credentials.
                 </p>
               </div>
               <button type="button" className="google-btn" onClick={handleGoogle} disabled={loading}>
@@ -180,7 +219,7 @@ export default function DoctorSignupPage({
               )}
               <ul className="login-benefits">
                 <li><ShieldCheck size={16} color="#217A4D" aria-hidden="true" /> Verified BMDC pediatrician badge</li>
-                <li><CheckCircle2 size={16} color="#217A4D" aria-hidden="true" /> Set your own consultation fee & hours</li>
+                <li><CheckCircle2 size={16} color="#217A4D" aria-hidden="true" /> Upload your own profile portrait</li>
                 <li><CheckCircle2 size={16} color="#217A4D" aria-hidden="true" /> Direct referrals from Jibo AI Helper</li>
               </ul>
             </>
@@ -191,6 +230,39 @@ export default function DoctorSignupPage({
                 <p style={{ color: 'var(--ink-secondary)', fontSize: '0.88rem', marginTop: '0.2rem' }}>
                   Submitted applications appear in the Super Admin dashboard for verification.
                 </p>
+              </div>
+
+              <div className="upload-box">
+                <div className="upload-preview-avatar">
+                  {photo ? (
+                    <img src={photo} alt="Doctor portrait preview" />
+                  ) : (
+                    <Stethoscope size={24} color="#0D7377" aria-hidden="true" />
+                  )}
+                </div>
+                <div style={{ flex: 1 }}>
+                  <strong style={{ display: 'block', fontSize: '0.92rem' }}>Profile photo</strong>
+                  <span style={{ display: 'block', fontSize: '0.8rem', color: 'var(--ink-muted)', marginBottom: '0.45rem' }}>
+                    Upload JPG, PNG, JPEG, WebP, or any photo format
+                  </span>
+                  <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                    <label className="btn btn-soft btn-sm" style={{ cursor: 'pointer' }}>
+                      <Upload size={14} aria-hidden="true" />
+                      <span>{uploadingPhoto ? 'Processing...' : photo ? 'Change Photo' : 'Upload Photo'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="visually-hidden"
+                        onChange={handlePhotoUpload}
+                      />
+                    </label>
+                    {photo && (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPhoto('')}>
+                        <Trash2 size={14} aria-hidden="true" /> Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
 
               <div className="form-grid-2">
@@ -261,7 +333,7 @@ export default function DoctorSignupPage({
 
               {errorMsg && <div className="notice-banner notice-urgent" role="alert">{errorMsg}</div>}
 
-              <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>
+              <button type="submit" className="btn btn-primary btn-lg" disabled={loading || uploadingPhoto}>
                 {loading ? 'Submitting...' : 'Submit Doctor Application'}
               </button>
             </form>

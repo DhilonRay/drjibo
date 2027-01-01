@@ -7,6 +7,11 @@ const DOCTOR_CATALOG_SUMMARY = [
   '- dr-nusrat-jahan: Dr. Nusrat Jahan — Nutrition, Growth & Vaccination (picky eating, feeding, weight gain, tummy, vaccine schedules)',
   '- dr-tanvir-ahmed: Dr. Tanvir Ahmed — Pediatric Skin & Allergy Care (rashes, eczema, diaper rash, hives, allergies)',
   '- dr-sadia-karim: Dr. Sadia Karim — Child Development & Sleep (speech, milestones, sleep routines, headaches, behavior)',
+  '- dr-farhana-yasmin: Dr. Farhana Yasmin — Senior Child Specialist & Fever Care (viral fever, dengue, throat/ear infections, general care)',
+  '- dr-kamrul-hasan: Dr. Kamrul Hasan — Childhood Injury & General Care (minor injuries, umbilical care, surgical second opinions)',
+  '- dr-mehreen-sultana: Dr. Mehreen Sultana — Infant Feeding & Picky Eaters (solid food transitions, growth charts, weight gain)',
+  '- dr-imran-chowdhury: Dr. Imran Chowdhury — Asthma, Sinus & Allergy Specialist (dust allergy, sinus, inhalers, recurrent colds)',
+  '- dr-sharmin-akter: Dr. Sharmin Akter — Newborn & Premature Baby Care (jaundice, breastfeeding, premature babies, early vaccines)',
 ].join('\n');
 
 const SYSTEM_INSTRUCTION = `You are Jibo AI Helper, a warm, reassuring pediatric health information assistant for parents on the Dr. Jibo platform (focused on families in Bangladesh and online care worldwide).
@@ -74,6 +79,11 @@ export default async function handler(req, res) {
         'dr-nusrat-jahan',
         'dr-tanvir-ahmed',
         'dr-sadia-karim',
+        'dr-farhana-yasmin',
+        'dr-kamrul-hasan',
+        'dr-mehreen-sultana',
+        'dr-imran-chowdhury',
+        'dr-sharmin-akter',
       ]);
       const suggestedDoctorIds = Array.isArray(parsed.suggestedDoctorIds)
         ? parsed.suggestedDoctorIds.filter((id) => validIds.has(id)).slice(0, 2)
