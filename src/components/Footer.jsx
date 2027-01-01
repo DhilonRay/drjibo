@@ -42,7 +42,7 @@ export default function Footer({ onNavigate }) {
             <h3>Parent Care</h3>
             <ul className="footer-links">
               <li><button type="button" onClick={() => onNavigate('login')}>Parent Sign In</button></li>
-              <li><span style={{ color: 'rgba(247, 251, 250, 0.72)' }}>Support: care@drjibo.vercel.app</span></li>
+              <li><span style={{ color: 'rgba(247, 251, 250, 0.72)' }}>Support: care@drjibo.com</span></li>
               <li><span style={{ color: 'rgba(247, 251, 250, 0.72)' }}>Hours: 8:00 AM – 11:00 PM BST</span></li>
               <li><span style={{ color: 'rgba(247, 251, 250, 0.72)' }}>Dhaka & Online Worldwide</span></li>
             </ul>

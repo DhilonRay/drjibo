@@ -25,7 +25,7 @@ npm run dev      # runs on http://localhost:5173 and proxies /api to :8080
 This repository includes `vercel.json` and the serverless endpoint `/api/chat.js`.
 
 1. Push this folder to GitHub (e.g., `drjibo`) and import it in Vercel.
-2. Set the Vercel project name/domain to `drjibo` (`drjibo.vercel.app`).
+2. In Vercel **Settings → Domains**, add `drjibo.com` and `www.drjibo.com`, and configure the DNS records Vercel shows you at **Hostmight**.
 3. Add these Environment Variables in **Vercel Project Settings → Environment Variables** (see `.env.example`):
    - `VITE_FIREBASE_API_KEY`
    - `VITE_FIREBASE_AUTH_DOMAIN`
@@ -33,9 +33,9 @@ This repository includes `vercel.json` and the serverless endpoint `/api/chat.js
    - `VITE_FIREBASE_STORAGE_BUCKET`
    - `VITE_FIREBASE_MESSAGING_SENDER_ID`
    - `VITE_FIREBASE_APP_ID`
-   - `VITE_FIREBASE_DATABASE_ID` (e.g. `drjibo-db`)
+   - `VITE_FIREBASE_DATABASE_ID` (use `(default)` for free Spark plan, or your named DB)
    - `GEMINI_API_KEY` *(optional — enables live Gemini 2.5 Flash responses on `/api/chat`; without it, `/api/chat` uses built-in pediatric triage guidance)*
-4. Add `drjibo.vercel.app` (and your custom domain) to **Firebase Authentication → Authorized domains**.
+4. Add `drjibo.com` and `www.drjibo.com` to **Firebase Authentication → Settings → Authorized domains**.
 5. Deploy `firestore.rules` to your Firestore database (audited to **4/5**).
 
 ## Notes
