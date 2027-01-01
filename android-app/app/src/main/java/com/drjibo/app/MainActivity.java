@@ -395,6 +395,15 @@ public class MainActivity extends Activity {
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
         String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
 
+        // Honor explicit external browser links (e.g. Google Sign-In in Chrome)
+        if ("1".equals(uri.getQueryParameter("ext"))) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, uri));
+            } catch (Throwable ignored) {
+            }
+            return true;
+        }
+
         // Keep internal standalone app, drjibo.com, and drjibo.vercel.app fail-safe inside app
         if ("https".equals(scheme)
                 && (APP_HOST.equals(host)

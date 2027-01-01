@@ -304,7 +304,7 @@ export default function HomePage({
                   style={{ background: '#fff', color: '#09585C' }}
                 >
                   <Download size={18} aria-hidden="true" />
-                  <span>Download Android APK (v2.0 · 1.5 MB)</span>
+                  <span>Download Android APK (v2.1 · 1.5 MB)</span>
                 </a>
                 <div className="app-download-meta">
                   <span>Android 5.0+</span>

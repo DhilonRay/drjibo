@@ -62,8 +62,16 @@ export default function DoctorSignupPage({
     }
   };
 
+  const isApkWebView =
+    typeof window !== 'undefined' && window.location.hostname === 'appassets.androidplatform.net';
+
   const handleGoogle = async () => {
     setErrorMsg('');
+    if (isApkWebView) {
+      setShowOpenLink(true);
+      setErrorMsg('Google requires your system browser to verify your account. Tap below to open the Doctor Sign Up portal.');
+      return;
+    }
     setLoading(true);
     try {
       await onGoogleSignIn('doctor');
@@ -213,9 +221,27 @@ export default function DoctorSignupPage({
               </button>
               {errorMsg && <div className="notice-banner notice-urgent" role="alert">{errorMsg}</div>}
               {showOpenLink && (
-                <a href={getStandaloneUrl()} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">
-                  <ExternalLink size={16} aria-hidden="true" /> Open in Browser to Sign In
-                </a>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  <a
+                    href={isApkWebView ? 'https://drjibo.com/doctor-signup?ext=1' : getStandaloneUrl()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-secondary"
+                  >
+                    <ExternalLink size={16} aria-hidden="true" />{' '}
+                    {isApkWebView ? 'Open drjibo.com to Apply' : 'Open in Browser to Sign In'}
+                  </a>
+                  {isApkWebView && (
+                    <a
+                      href="https://drjibo.vercel.app/doctor-signup?ext=1"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-ghost btn-sm"
+                    >
+                      Backup link: drjibo.vercel.app
+                    </a>
+                  )}
+                </div>
               )}
               <ul className="login-benefits">
                 <li><ShieldCheck size={16} color="#217A4D" aria-hidden="true" /> Verified BMDC pediatrician badge</li>

@@ -6,9 +6,18 @@ export default function LoginPage({ user, siteContent, isFirebaseConfigured, onG
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [showOpenLink, setShowOpenLink] = useState(() => isEmbeddedFrame());
+  const isApkWebView =
+    typeof window !== 'undefined' && window.location.hostname === 'appassets.androidplatform.net';
 
   const handleSignIn = async () => {
     setErrorMsg('');
+    if (isApkWebView) {
+      setShowOpenLink(true);
+      setErrorMsg(
+        'Google requires your system browser for sign-in. Tap below to open Dr. Jibo in Chrome—live doctors, logo, and AI Helper are already synced here.'
+      );
+      return;
+    }
     setLoading(true);
     try {
       await onGoogleSignIn('parent');
@@ -116,15 +125,27 @@ export default function LoginPage({ user, siteContent, isFirebaseConfigured, onG
               )}
 
               {showOpenLink && isFirebaseConfigured && (
-                <a
-                  href={getStandaloneUrl()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-secondary"
-                >
-                  <ExternalLink size={16} aria-hidden="true" />
-                  <span>Open in Browser to Sign In</span>
-                </a>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  <a
+                    href={isApkWebView ? 'https://drjibo.com/login?ext=1' : getStandaloneUrl()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-secondary"
+                  >
+                    <ExternalLink size={16} aria-hidden="true" />
+                    <span>{isApkWebView ? 'Open drjibo.com to Sign In' : 'Open in Browser to Sign In'}</span>
+                  </a>
+                  {isApkWebView && (
+                    <a
+                      href="https://drjibo.vercel.app/login?ext=1"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-ghost btn-sm"
+                    >
+                      Backup link: drjibo.vercel.app
+                    </a>
+                  )}
+                </div>
               )}
             </>
           )}
