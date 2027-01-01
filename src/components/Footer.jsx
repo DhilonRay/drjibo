@@ -47,6 +47,7 @@ export default function Footer({ onNavigate, siteContent }) {
               <li><button type="button" onClick={() => onNavigate('assistant')}>AI Pediatric Helper</button></li>
               <li><button type="button" onClick={() => onNavigate('doctor-signup')}>Join as a Doctor</button></li>
               <li><button type="button" onClick={() => onNavigate('appointments')}>My Visits & Kids</button></li>
+              <li><a href="/downloads/drjibo.apk" download="drjibo.apk" style={{ color: '#A7E8E5', fontWeight: 600 }}>Download Android App (APK)</a></li>
             </ul>
           </div>
 

@@ -5,7 +5,7 @@
   "framework": "vite",
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },
-    { "source": "/((?!api/|images/|assets/|favicon\\.svg|robots\\.txt|sitemap\\.xml|site\\.webmanifest).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|images/|assets/|downloads/|\\.well-known/|favicon\\.svg|robots\\.txt|sitemap\\.xml|site\\.webmanifest).*)", "destination": "/index.html" }
   ],
   "headers": [
     {
@@ -13,6 +13,19 @@
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+      ]
+    },
+    {
+      "source": "/downloads/drjibo.apk",
+      "headers": [
+        { "key": "Content-Type", "value": "application/vnd.android.package-archive" },
+        { "key": "Content-Disposition", "value": "attachment; filename=\"drjibo.apk\"" }
+      ]
+    },
+    {
+      "source": "/.well-known/assetlinks.json",
+      "headers": [
+        { "key": "Content-Type", "value": "application/json; charset=utf-8" }
       ]
     },
     {

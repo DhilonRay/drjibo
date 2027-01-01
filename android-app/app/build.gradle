@@ -1,0 +1,53 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.drjibo.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.drjibo.app"
+        minSdk 21
+        targetSdk 35
+        versionCode 1
+        versionName "1.0.0"
+
+        manifestPlaceholders = [
+            hostName: "drjibo.com",
+            defaultUrl: "https://drjibo.com/",
+            launcherName: "Dr. Jibo",
+            assetStatements: '[{ "relation": ["delegate_permission/common.handle_all_urls"], "target": { "namespace": "web", "site": "https://drjibo.com" } }]'
+        ]
+    }
+
+    signingConfigs {
+        release {
+            def ksFile = file(System.getProperty("user.home") + "/.android/drjibo-release.jks")
+            if (ksFile.exists()) {
+                storeFile ksFile
+                storePassword "drjibo2027"
+                keyAlias "drjibo"
+                keyPassword "drjibo2027"
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}

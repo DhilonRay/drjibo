@@ -1,15 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import Header from './components/Header.jsx';
 import Footer from './components/Footer.jsx';
 import BookingDialog from './components/BookingDialog.jsx';
 import HomePage from './pages/HomePage.jsx';
-import DoctorsPage from './pages/DoctorsPage.jsx';
-import CallPage from './pages/CallPage.jsx';
-import AssistantPage from './pages/AssistantPage.jsx';
-import AppointmentsPage from './pages/AppointmentsPage.jsx';
-import LoginPage from './pages/LoginPage.jsx';
-import DoctorSignupPage from './pages/DoctorSignupPage.jsx';
-import AdminPage from './pages/AdminPage.jsx';
+
+const DoctorsPage = lazy(() => import('./pages/DoctorsPage.jsx'));
+const CallPage = lazy(() => import('./pages/CallPage.jsx'));
+const AssistantPage = lazy(() => import('./pages/AssistantPage.jsx'));
+const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage.jsx'));
+const LoginPage = lazy(() => import('./pages/LoginPage.jsx'));
+const DoctorSignupPage = lazy(() => import('./pages/DoctorSignupPage.jsx'));
+const AdminPage = lazy(() => import('./pages/AdminPage.jsx'));
 import { DOCTORS } from './data/doctors.js';
 import { DEFAULT_SITE_CONTENT } from './data/siteContent.js';
 import {
@@ -292,89 +293,91 @@ export default function App() {
       />
 
       <main className="app-main">
-        {page === 'home' && (
-          <HomePage
-            siteContent={siteContent}
-            doctors={doctors}
-            onNavigate={navigate}
-            onBook={handleOpenBooking}
-            onVideoCall={handleGoToCall}
-            onAskAiPrompt={handleAskAiPrompt}
-          />
-        )}
+        <Suspense fallback={<div className="route-fallback">Loading Dr. Jibo…</div>}>
+          {page === 'home' && (
+            <HomePage
+              siteContent={siteContent}
+              doctors={doctors}
+              onNavigate={navigate}
+              onBook={handleOpenBooking}
+              onVideoCall={handleGoToCall}
+              onAskAiPrompt={handleAskAiPrompt}
+            />
+          )}
 
-        {page === 'doctors' && (
-          <DoctorsPage doctors={doctors} onBook={handleOpenBooking} onVideoCall={handleGoToCall} />
-        )}
+          {page === 'doctors' && (
+            <DoctorsPage doctors={doctors} onBook={handleOpenBooking} onVideoCall={handleGoToCall} />
+          )}
 
-        {page === 'assistant' && (
-          <AssistantPage
-            pendingPrompt={pendingAiPrompt}
-            onClearPendingPrompt={() => setPendingAiPrompt('')}
-            onBook={handleOpenBooking}
-            onVideoCall={handleGoToCall}
-            onSaveMessage={handleSaveAiMessage}
-            initialMessages={aiHistory}
-          />
-        )}
+          {page === 'assistant' && (
+            <AssistantPage
+              pendingPrompt={pendingAiPrompt}
+              onClearPendingPrompt={() => setPendingAiPrompt('')}
+              onBook={handleOpenBooking}
+              onVideoCall={handleGoToCall}
+              onSaveMessage={handleSaveAiMessage}
+              initialMessages={aiHistory}
+            />
+          )}
 
-        {page === 'call' && (
-          <CallPage
-            selectedDoctor={callDoctor}
-            activeAppointment={activeAppointment}
-            onBook={handleOpenBooking}
-            onEndCallLog={handleLogCall}
-          />
-        )}
+          {page === 'call' && (
+            <CallPage
+              selectedDoctor={callDoctor}
+              activeAppointment={activeAppointment}
+              onBook={handleOpenBooking}
+              onEndCallLog={handleLogCall}
+            />
+          )}
 
-        {page === 'appointments' && (
-          <AppointmentsPage
-            user={user}
-            isFirebaseConfigured={isFirebaseConfigured}
-            doctors={doctors}
-            appointments={appointments}
-            childrenProfiles={childrenProfiles}
-            onCancelAppointment={handleCancelAppointment}
-            onAddChild={handleAddChild}
-            onRemoveChild={handleRemoveChild}
-            onJoinVideo={handleGoToCall}
-            onNavigate={navigate}
-          />
-        )}
+          {page === 'appointments' && (
+            <AppointmentsPage
+              user={user}
+              isFirebaseConfigured={isFirebaseConfigured}
+              doctors={doctors}
+              appointments={appointments}
+              childrenProfiles={childrenProfiles}
+              onCancelAppointment={handleCancelAppointment}
+              onAddChild={handleAddChild}
+              onRemoveChild={handleRemoveChild}
+              onJoinVideo={handleGoToCall}
+              onNavigate={navigate}
+            />
+          )}
 
-        {page === 'login' && (
-          <LoginPage
-            user={user}
-            siteContent={siteContent}
-            isFirebaseConfigured={isFirebaseConfigured}
-            onGoogleSignIn={handleSignInWithRole}
-            onNavigate={navigate}
-          />
-        )}
+          {page === 'login' && (
+            <LoginPage
+              user={user}
+              siteContent={siteContent}
+              isFirebaseConfigured={isFirebaseConfigured}
+              onGoogleSignIn={handleSignInWithRole}
+              onNavigate={navigate}
+            />
+          )}
 
-        {page === 'doctor-signup' && (
-          <DoctorSignupPage
-            user={user}
-            siteContent={siteContent}
-            isFirebaseConfigured={isFirebaseConfigured}
-            onGoogleSignIn={handleSignInWithRole}
-            onNavigate={navigate}
-          />
-        )}
+          {page === 'doctor-signup' && (
+            <DoctorSignupPage
+              user={user}
+              siteContent={siteContent}
+              isFirebaseConfigured={isFirebaseConfigured}
+              onGoogleSignIn={handleSignInWithRole}
+              onNavigate={navigate}
+            />
+          )}
 
-        {page === 'admin' && (
-          <AdminPage
-            user={user}
-            isSuperAdmin={isSuperAdmin}
-            isFirebaseConfigured={isFirebaseConfigured}
-            siteContent={siteContent}
-            doctors={doctors}
-            onSiteContentUpdated={setSiteContent}
-            onDoctorsUpdated={setDoctors}
-            onNavigate={navigate}
-            onGoogleSignIn={() => handleSignInWithRole('parent')}
-          />
-        )}
+          {page === 'admin' && (
+            <AdminPage
+              user={user}
+              isSuperAdmin={isSuperAdmin}
+              isFirebaseConfigured={isFirebaseConfigured}
+              siteContent={siteContent}
+              doctors={doctors}
+              onSiteContentUpdated={setSiteContent}
+              onDoctorsUpdated={setDoctors}
+              onNavigate={navigate}
+              onGoogleSignIn={() => handleSignInWithRole('parent')}
+            />
+          )}
+        </Suspense>
       </main>
 
       {page !== 'login' && page !== 'doctor-signup' && (

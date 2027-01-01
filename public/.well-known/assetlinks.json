@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.drjibo.app",
+      "sha256_cert_fingerprints": [
+        "69:B5:71:D9:31:0E:1F:3B:F5:01:A9:3D:DB:02:1A:77:90:49:72:FD:18:04:DE:0D:63:2B:47:CE:DF:18:F5:DF"
+      ]
+    }
+  }
+]

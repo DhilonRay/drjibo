@@ -2286,4 +2286,154 @@ dialog::backdrop {
   object-fit: contain;
 }
 
+/* =========================================
+   DOWNLOAD ANDROID APP CARD
+   ========================================= */
+
+.app-download-card {
+  background: linear-gradient(135deg, #0d7377 0%, #094e51 100%);
+  color: #fff;
+  border-radius: var(--radius-xl);
+  padding: clamp(1.75rem, 4vw, 2.75rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  gap: 1.75rem;
+  align-items: center;
+  box-shadow: var(--shadow-md);
+}
+
+.app-download-card h2 {
+  color: #fff;
+  font-size: clamp(1.5rem, 3vw, 2.15rem);
+  margin-bottom: 0.6rem;
+}
+
+.app-download-card p {
+  color: rgba(255, 255, 255, 0.86);
+  max-width: 52ch;
+  margin-bottom: 1.25rem;
+}
+
+.app-download-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  font-size: 0.84rem;
+  color: rgba(255, 255, 255, 0.82);
+  margin-top: 0.85rem;
+}
+
+.app-install-steps {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  font-size: 0.9rem;
+}
+
+.app-install-steps strong {
+  color: #fff;
+}
+
+.app-install-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.app-step-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.78rem;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.route-fallback {
+  min-height: 40dvh;
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+
+/* =========================================
+   LOW-END ANDROID PERFORMANCE OPTIMIZATIONS
+   ========================================= */
+
+button,
+a,
+.chip,
+.slot-btn,
+.radio-card {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.section,
+.site-footer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
+}
+
+.doctor-card {
+  contain: layout style;
+}
+
+@media (max-width: 980px), (hover: none) {
+  /* Disable expensive compositor blurs on budget Android GPUs */
+  .site-header {
+    background: #faf9f6;
+    backdrop-filter: none;
+  }
+
+  dialog::backdrop {
+    backdrop-filter: none;
+    background: rgba(14, 34, 38, 0.62);
+  }
+
+  .call-badge {
+    backdrop-filter: none;
+    background: rgba(9, 25, 29, 0.86);
+  }
+
+  .doctor-card:hover {
+    transform: none;
+  }
+
+  .app-download-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .hero-photo-frame,
+  .ai-banner,
+  .call-stage {
+    box-shadow: var(--shadow-sm);
+  }
+
+  .doctor-card,
+  .step-card,
+  .kpi-card,
+  .admin-panel-card {
+    box-shadow: none;
+  }
+
+  body {
+    overscroll-behavior-y: contain;
+  }
+}
+
+
 

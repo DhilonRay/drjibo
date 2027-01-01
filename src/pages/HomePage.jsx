@@ -1,8 +1,19 @@
 import React, { useState } from 'react';
-import { ArrowRight, Search, Sparkles, Video, ShieldCheck, CalendarCheck } from 'lucide-react';
+import { ArrowRight, Search, Sparkles, Video, ShieldCheck, CalendarCheck, Download, Smartphone } from 'lucide-react';
 import { QUICK_SYMPTOMS, SPECIALTIES } from '../data/doctors.js';
 import { DEFAULT_SITE_CONTENT } from '../data/siteContent.js';
 import DoctorCard from '../components/DoctorCard.jsx';
+
+function isRunningAsInstalledApp() {
+  try {
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      document.referrer.startsWith('android-app://')
+    );
+  } catch {
+    return false;
+  }
+}
 
 export default function HomePage({
   siteContent,
@@ -14,6 +25,7 @@ export default function HomePage({
 }) {
   const [heroQuery, setHeroQuery] = useState('');
   const [activeSpecialty, setActiveSpecialty] = useState('all');
+  const inInstalledApp = isRunningAsInstalledApp();
 
   const content = {
     ...DEFAULT_SITE_CONTENT,
@@ -60,6 +72,16 @@ export default function HomePage({
                 <Sparkles size={18} aria-hidden="true" />
                 <span>{content.secondaryCtaLabel}</span>
               </button>
+              {!inInstalledApp && (
+                <a
+                  href="/downloads/drjibo.apk"
+                  download="drjibo.apk"
+                  className="btn btn-soft btn-lg"
+                >
+                  <Download size={18} aria-hidden="true" />
+                  <span>Download App</span>
+                </a>
+              )}
             </div>
 
             <search>
@@ -97,13 +119,18 @@ export default function HomePage({
               <img
                 src="/images/hero-pediatric.jpg"
                 alt="Dr. Jibo pediatrician listening to a happy young child sitting with their mother in a bright clinic"
+                width="1120"
+                height="840"
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
               />
             </div>
 
             <div className="hero-float-note">
               <div className="hero-float-avatars" aria-hidden="true">
                 {doctors.slice(0, 3).map((d) => (
-                  <img key={d.id} src={d.photo} alt="" />
+                  <img key={d.id} src={d.photo} alt="" width="36" height="36" loading="eager" decoding="async" />
                 ))}
               </div>
               <div>
@@ -253,6 +280,56 @@ export default function HomePage({
           </div>
         </div>
       </section>
+
+      {!inInstalledApp && (
+        <section className="section" style={{ paddingTop: '0.5rem' }}>
+          <div className="container">
+            <div className="app-download-card">
+              <div>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#A7E8E5', marginBottom: '0.6rem' }}>
+                  <Smartphone size={15} aria-hidden="true" />
+                  <span>Android App · Lightweight & Fast</span>
+                </div>
+                <h2>Download the Dr. Jibo App</h2>
+                <p>
+                  One-tap access to pediatricians, video calls, and Jibo AI Helper right from your home screen—optimized
+                  to run smoothly even on budget and older Android phones.
+                </p>
+                <a
+                  href="/downloads/drjibo.apk"
+                  download="drjibo.apk"
+                  className="btn btn-lg"
+                  style={{ background: '#fff', color: '#09585C' }}
+                >
+                  <Download size={18} aria-hidden="true" />
+                  <span>Download Android APK (v1.0)</span>
+                </a>
+                <div className="app-download-meta">
+                  <span>Android 5.0+</span>
+                  <span>Direct free download</span>
+                  <span>No Play Store needed</span>
+                </div>
+              </div>
+
+              <div className="app-install-steps">
+                <strong>Quick 3-step install</strong>
+                <div className="app-install-step">
+                  <span className="app-step-badge">1</span>
+                  <span>Tap <strong>Download Android APK</strong> above to save <code>drjibo.apk</code>.</span>
+                </div>
+                <div className="app-install-step">
+                  <span className="app-step-badge">2</span>
+                  <span>Open the downloaded file and allow <em>Install unknown apps</em> if prompted.</span>
+                </div>
+                <div className="app-install-step">
+                  <span className="app-step-badge">3</span>
+                  <span>Tap <strong>Install</strong> and open <strong>Dr. Jibo</strong> from your app drawer.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       <section className="section section-warm">
         <div className="container">

@@ -5,7 +5,15 @@ export default function DoctorCard({ doctor, onBook, onVideoCall }) {
   return (
     <article className="doctor-card">
       <div className="doctor-card-top">
-        <img className="doctor-photo" src={doctor.photo} alt={doctor.name} />
+        <img
+          className="doctor-photo"
+          src={doctor.photo}
+          alt={doctor.name}
+          width="72"
+          height="72"
+          loading="lazy"
+          decoding="async"
+        />
         <div>
           <h3 className="doctor-name">{doctor.name}</h3>
           <div className="doctor-credentials">{doctor.credentials}</div>
