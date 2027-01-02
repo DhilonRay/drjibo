@@ -29,16 +29,63 @@ Rules:
 Available pediatricians:
 ${DOCTOR_CATALOG_SUMMARY}`;
 
+const ALLOWED_ORIGINS = new Set([
+  'https://drjibo.vercel.app',
+  'https://drjibo.com',
+  'https://www.drjibo.com',
+]);
+
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_REQUESTS = 20;
+const rateBuckets = new Map();
+
+function applyCors(req, res) {
+  const origin = req.headers?.origin;
+  if (
+    origin &&
+    (ALLOWED_ORIGINS.has(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
+  ) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+}
+
+function isRateLimited(req) {
+  const forwarded = req.headers?.['x-forwarded-for'];
+  const ip = (Array.isArray(forwarded) ? forwarded[0] : String(forwarded || '')).split(',')[0].trim()
+    || req.socket?.remoteAddress
+    || 'unknown';
+  const now = Date.now();
+  const recent = (rateBuckets.get(ip) || []).filter((ts) => now - ts < RATE_WINDOW_MS);
+  if (recent.length >= RATE_MAX_REQUESTS) {
+    rateBuckets.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  rateBuckets.set(ip, recent);
+  if (rateBuckets.size > 500) {
+    for (const [k, list] of rateBuckets) {
+      if (!list.length || now - list[list.length - 1] >= RATE_WINDOW_MS) rateBuckets.delete(k);
+    }
+  }
+  return false;
+}
+
 export default async function handler(req, res) {
+  applyCors(req, res);
+
   if (req.method === 'OPTIONS') {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
     return res.status(204).end();
   }
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  if (isRateLimited(req)) {
+    return res.status(429).json({ error: 'Too many requests. Please wait a minute and try again.' });
   }
 
   const body = typeof req.body === 'string' ? safeParse(req.body) : req.body || {};

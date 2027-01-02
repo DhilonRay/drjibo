@@ -11,14 +11,39 @@ const app = express();
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
 
-app.use(cors());
-app.use(express.json({ limit: '1mb' }));
+const ALLOWED_ORIGINS = new Set([
+  'https://drjibo.vercel.app',
+  'https://drjibo.com',
+  'https://www.drjibo.com',
+]);
+
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (
+        !origin ||
+        ALLOWED_ORIGINS.has(origin) ||
+        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+      ) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+  })
+);
+app.use(express.json({ limit: '64kb' }));
 
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'drjibo',
-    aiMode: process.env.GEMINI_API_KEY ? 'gemini-live' : 'built-in-guidance',
   });
 });
 
